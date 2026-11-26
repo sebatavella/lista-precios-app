@@ -1,0 +1,125 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import { CarritoProvider } from '@/lib/carrito';
+import Link from 'next/link';
+import Image from 'next/image';
+import { ShoppingCart, LayoutDashboard, LogOut } from 'lucide-react';
+
+export default function ClienteLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const supabase = createClient();
+  
+  const [loading, setLoading] = useState(true);
+  const [version, setVersion] = useState('Actual');
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [esAdminCliente, setEsAdminCliente] = useState(false);
+  const [esDistribuidor, setEsDistribuidor] = useState(false);
+  const [userName, setUserName] = useState('');
+
+  useEffect(() => {
+    const checkUser = async () => {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { router.replace('/login'); return; }
+
+      const { data: profile } = await supabase.from('profiles').select('rol, nombre').eq('id', user.id).single();
+      const rolesPermitidos = ['cliente', 'distribuidor', 'vendedor'];
+      if (!profile || !rolesPermitidos.includes(profile.rol)) { router.replace('/'); return; }
+
+      if (profile.rol === 'distribuidor') setEsDistribuidor(true);
+      if (profile.nombre) setUserName(profile.nombre);
+
+      const res = await fetch('/api/mi-perfil-cliente');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.esAdminCliente) setEsAdminCliente(true);
+        if (data.logoUrl) setLogoUrl(data.logoUrl);
+        if (data.version) setVersion(data.version);
+      }
+      
+      setLoading(false);
+    };
+    checkUser();
+  }, []);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.push('/login');
+  }
+
+  if (loading) {
+    return <div className="min-h-screen flex items-center justify-center bg-slate-50"><p className="text-slate-500 animate-pulse">Cargando...</p></div>;
+  }
+
+  return (
+    <CarritoProvider>
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
+          <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+            <Link href="/cliente/home" className="flex items-center gap-2">
+              {logoUrl ? (
+                <img src={logoUrl} alt="Logo" className="h-16 max-w-[160px] object-contain" />
+              ) : (
+                <Image src="/logo-hydrom.png" alt="Hydrom" width={140} height={50} className="h-16 w-auto object-contain" priority />
+              )}
+            </Link>
+            
+            <nav className="flex gap-4 text-sm items-center">
+              <Link href="/cliente/home" className="hover:text-brand">Inicio</Link>
+              <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
+              <Link href="/cliente/herramientas" className="hover:text-brand">Herramientas</Link>
+              <Link href="/cliente/configuradores" className="hover:text-brand">Configuradores</Link>
+              <Link href="/cliente/catalogos" className="hover:text-brand">Catálogos</Link>
+              
+              {esAdminCliente && (
+                <Link href="/cliente/equipo" className="hover:text-brand">Mi Equipo</Link>
+              )}
+              
+              <Link href="/cliente/mis-pedidos" className="hover:text-brand">Mis Pedidos</Link>
+              <Link href="/perfil" className="hover:text-brand">Mi Perfil</Link>
+
+              {esDistribuidor && (
+                <Link href="/distribuidor" className="btn-ghost border border-brand text-brand px-3 py-1.5 text-sm flex items-center gap-2 mr-2">
+                  <LayoutDashboard size={16} /> Panel Distribuidor
+                </Link>
+              )}
+
+              <Link href="/cliente/carrito" className="btn-primary px-3 py-1.5 text-sm flex items-center gap-2">
+                <ShoppingCart size={16} /> Carrito
+              </Link>
+              
+              <span className="text-xs text-slate-500 font-medium border-l border-slate-200 pl-3 ml-1">
+                {userName}
+              </span>
+
+              <button onClick={handleLogout} className="text-slate-400 hover:text-red-600 transition-colors ml-1" title="Cerrar Sesión">
+                <LogOut size={18} />
+              </button>
+            </nav>
+          </div>
+        </header>
+        
+        <main className="flex-1 max-w-7xl w-full mx-auto p-4">{children}</main>
+
+        <footer className="border-t border-slate-200 bg-white mt-8">
+          <div className="max-w-7xl mx-auto px-4 py-4 text-xs text-slate-500 flex flex-col md:flex-row justify-between gap-2">
+            <div>
+              <span className="font-medium text-slate-700">Hydrom Oleodinámica S.R.L.</span>
+              <span className="mx-2">·</span>
+              Lista de precios Rev. <span className="font-mono">{version}</span>
+            </div>
+            <div className="flex gap-4 items-center">
+              <Link href="/terminos" target="_blank" className="hover:text-brand underline">Términos y Condiciones</Link>
+              <span className="text-slate-300">|</span>
+              <span>Precios netos. IVA no incluido.</span>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </CarritoProvider>
+  );
+}

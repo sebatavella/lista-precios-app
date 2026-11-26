@@ -1,0 +1,126 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { linkWhatsApp } from '@/lib/whatsapp';
+import type { ResultadoCalculo } from '@/lib/types';
+
+export async function POST(req: Request) {
+  const supabase = createClient();
+  const admin = createAdminClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });
+
+  const { items, notas, tipo_documento, cliente_id } = await req.json();
+  
+  if (!Array.isArray(items) || items.length === 0)
+    return NextResponse.json({ error: 'Sin items' }, { status: 400 });
+
+  const esCotizacion = tipo_documento === 'cotizacion';
+
+  // Si viene un cliente_id (vendedor/distribuidor cotizando), usamos ese cliente.
+  // Si no, usamos el usuario logueado (cliente normal).
+  const clienteFinalId = cliente_id || user.id;
+
+  // 1. Traer cliente, vendedor y su teléfono
+  const { data: cliente } = await supabase
+    .from('clientes')
+    .select('*, vendedores(telefono_whatsapp, nombre)')
+    .eq('id', clienteFinalId).single();
+  
+  if (!cliente) return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
+
+  const telefonoVendedor = cliente.vendedores?.telefono_whatsapp 
+    ?? (await admin.from('config').select('value').eq('key', 'whatsapp_default').single()).data?.value?.replace(/"/g, '')
+    ?? '';
+
+  // 2. Traer la versión actual de la lista
+  const { data: configVersion } = await admin
+    .from('config')
+    .select('value')
+    .eq('key', 'lista_version')
+    .single();
+  const versionActual = configVersion?.value?.replace(/"/g, '') || 'Actual';
+
+  // 3. Traer productos para saber la moneda
+  const { data: productos } = await supabase
+    .from('productos').select('id, moneda').in('id', items.map((i: any) => i.producto_id));
+
+  const porMoneda: Record<'ARS' | 'USD', any[]> = { ARS: [], USD: [] };
+  for (const it of items) {
+    const p = productos?.find(x => x.id === it.producto_id);
+    if (p) porMoneda[p.moneda as 'ARS' | 'USD'].push(it);
+  }
+
+  const pedidosCreados: Array<{ numero: number; link: string; moneda: string }> = [];
+
+  // 4. Calcular fecha de vencimiento para cotizaciones (15 días)
+  const fechaVencimiento = esCotizacion 
+    ? new Date(new Date().getTime() + 15 * 24 * 60 * 60 * 1000).toISOString() 
+    : null;
+
+  // 5. Procesar cada moneda por separado
+  for (const m of ['ARS', 'USD'] as const) {
+    if (porMoneda[m].length === 0) continue;
+
+    const { data: calc, error: errCalc } = await supabase.rpc('calcular_pedido', {
+      p_cliente_id: clienteFinalId, p_items: porMoneda[m]
+    });
+    if (errCalc) return NextResponse.json({ error: errCalc.message }, { status: 400 });
+    const c = calc as ResultadoCalculo;
+
+    // Insertar el pedido/cotización
+    const { data: pedido, error: errPed } = await admin.from('pedidos').insert({
+      cliente_id: clienteFinalId,
+      vendedor_id: cliente.vendedor_id,
+      moneda: m,
+      estado: esCotizacion ? 'borrador' : 'pendiente',
+      tipo_documento: esCotizacion ? 'cotizacion' : 'pedido',
+      subtotal_neto_bruto: c.subtotal_neto_bruto,
+      descuento_cliente_monto: c.descuento_cliente_monto,
+      subtotal_neto_final: c.subtotal_neto_final,
+      iva_monto: c.iva_monto,
+      total: c.total,
+      notas: notas ?? null,
+      version_lista: versionActual,
+      fecha_vencimiento: fechaVencimiento,
+      creado_por: user.id // <-- NUEVO CAMPO (quién lo creó)
+    }).select('id, numero').single();
+    
+    if (errPed) return NextResponse.json({ error: errPed.message }, { status: 500 });
+
+    // Insertar los items
+    const itemsInsert = c.items.map(i => ({
+      pedido_id: pedido.id,
+      producto_id: i.producto_id,
+      sku_snapshot: i.sku,
+      nombre_snapshot: i.nombre,
+      cantidad: i.cantidad,
+      precio_neto_snapshot: i.precio_neto_snapshot,
+      iva_pct_snapshot: i.iva_pct_snapshot,
+      descuento_cantidad_pct: i.descuento_cantidad_pct,
+      precio_neto_con_dto_cant: i.precio_neto_con_dto_cant,
+      subtotal_neto_linea: i.subtotal_neto_linea
+    }));
+    
+    const { error: errItems } = await admin.from('pedido_items').insert(itemsInsert);
+    if (errItems) return NextResponse.json({ error: errItems.message }, { status: 500 });
+
+    // Generar PDF
+    const pdfRes = await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/pedidos/${pedido.id}/pdf`);
+    let pdfUrl = '';
+    if (pdfRes.ok) {
+      const pdfJson = await pdfRes.json();
+      pdfUrl = pdfJson.url;
+    }
+
+    if (esCotizacion) {
+      pedidosCreados.push({ numero: pedido.numero, link: pdfUrl, moneda: m });
+    } else {
+      const mensaje = `Hola, te envío el detalle del Pedido #${pedido.numero} (${m}).\n\nPodés descargar el PDF acá: ${pdfUrl}\n\n_Pedido sujeto a confirmación de stock._`;
+      const link = linkWhatsApp(telefonoVendedor, mensaje);
+      pedidosCreados.push({ numero: pedido.numero, link, moneda: m });
+    }
+  }
+
+  return NextResponse.json({ pedidos: pedidosCreados });
+}

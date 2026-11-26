@@ -1,0 +1,264 @@
+'use client';
+import { useState, useEffect } from 'react';
+import { useCarrito } from '@/lib/carrito';
+import { formatMoney } from '@/lib/utils';
+import { createClient } from '@/lib/supabase/client';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+
+export default function CarritoPage() {
+  const { items, actualizarCantidad, quitar, limpiar, totalItems } = useCarrito();
+  const supabase = createClient();
+  const router = useRouter();
+  
+  const [loading, setLoading] = useState(false);
+  const [cotizando, setCotizando] = useState(false);
+  
+  // Estados para el modal de cotización
+  const [clientes, setClientes] = useState<any[]>([]);
+  const [modalCotizar, setModalCotizar] = useState(false);
+  const [clienteSeleccionado, setClienteSeleccionado] = useState<string>('');
+  const [perfil, setPerfil] = useState<any>(null);
+
+  const itemsArs = items.filter(i => i.moneda === 'ARS');
+  const itemsUsd = items.filter(i => i.moneda === 'USD');
+
+  const totalArs = itemsArs.reduce((acc, i) => acc + (i.precio_neto * i.cantidad), 0);
+  const totalUsd = itemsUsd.reduce((acc, i) => acc + (i.precio_neto * i.cantidad), 0);
+
+  useEffect(() => {
+    const checkPerfil = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: p } = await supabase.from('profiles').select('rol').eq('id', user.id).single();
+        setPerfil(p);
+        
+        if (p?.rol === 'vendedor' || p?.rol === 'distribuidor') {
+          let query = supabase.from('clientes').select('*, profiles(nombre)').eq('activo', true);
+          if (p.rol === 'distribuidor') {
+            query = query.eq('distribuidor_id', user.id);
+          }
+          const { data: cli } = await query;
+          if (cli) setClientes(cli);
+        }
+      }
+    };
+    checkPerfil();
+  }, [supabase]);
+
+  async function confirmarPedido() {
+    if (items.length === 0) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/api/pedidos', { 
+        method: 'POST', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify({ items, tipo_documento: 'pedido' }) 
+      });
+      const json = await res.json();
+      if (!res.ok) { alert('Error al generar el pedido: ' + json.error); setLoading(false); return; }
+      
+      limpiar();
+      if (json.pedidos.length === 1) {
+        window.location.href = json.pedidos[0].link;
+      } else {
+        alert('Se generaron dos pedidos separados. Se abrirán los WhatsApps.');
+        json.pedidos.forEach((p: any, index: number) => setTimeout(() => window.open(p.link, '_blank'), index * 1000));
+        router.push('/cliente/mis-pedidos');
+      }
+    } catch (e) { alert('Error de conexión'); setLoading(false); }
+  }
+
+  function abrirModalCotizar() {
+    if (perfil?.rol === 'vendedor' || perfil?.rol === 'distribuidor') {
+      if (clientes.length === 0) {
+        alert('No tenés clientes asignados para cotizar.');
+        return;
+      }
+      setModalCotizar(true);
+    } else {
+      generarCotizacion();
+    }
+  }
+
+  async function generarCotizacion() {
+    if (items.length === 0) return;
+    setCotizando(true);
+    
+    const payload: any = { items, tipo_documento: 'cotizacion' };
+    if (clienteSeleccionado) payload.cliente_id = clienteSeleccionado;
+
+    try {
+      const res = await fetch('/api/pedidos', { 
+        method: 'POST', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify(payload) 
+      });
+      const json = await res.json();
+      
+      if (!res.ok) { 
+        alert('Error al generar la cotización: ' + json.error); 
+        setCotizando(false); 
+        return; 
+      }
+      
+      limpiar();
+      setModalCotizar(false);
+      
+      // ABRIR EL PDF EN UNA NUEVA PESTAÑA
+      if (json.pedidos.length > 0 && json.pedidos[0].link) {
+        window.open(json.pedidos[0].link, '_blank');
+      }
+      
+      // REDIRECCIÓN SEGÚN EL ROL
+      if (perfil?.rol === 'distribuidor' || perfil?.rol === 'vendedor') {
+        router.push('/distribuidor/cotizaciones'); // Va al panel de distribuidor
+      } else {
+        router.push('/cliente/mis-pedidos'); // Va a Mis Pedidos (cliente)
+      }
+      
+    } catch (e) { 
+      alert('Error de conexión'); 
+      setCotizando(false); 
+    }
+  }
+
+  if (totalItems === 0) {
+    return (
+      <div className="card text-center py-12">
+        <h2 className="text-xl font-semibold mb-2">Tu carrito está vacío</h2>
+        <p className="text-slate-500 mb-4">Agregá productos desde la lista de precios para armar tu pedido.</p>
+        <Link href="/cliente/lista" className="btn-primary">Ir a la Lista de Precios</Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 max-w-4xl mx-auto">
+      <div className="flex justify-between items-end">
+        <h1 className="text-2xl font-semibold">Tu Carrito ({totalItems} ítems)</h1>
+        <button onClick={() => limpiar()} className="text-sm text-red-500 hover:underline">Vaciar todo</button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* BLOQUE USD */}
+        <div className={`card flex flex-col ${itemsUsd.length === 0 ? 'opacity-50' : ''}`}>
+          <div className="border-b pb-2 mb-3 flex justify-between items-center">
+            <h2 className="font-bold text-lg text-green-700">Carrito en Dólares (USD)</h2>
+            <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">{itemsUsd.length} ítems</span>
+          </div>
+          {itemsUsd.length === 0 ? <p className="text-sm text-slate-400 text-center my-8">No hay productos en dólares.</p> : (
+            <div className="space-y-4 flex-1">
+              {itemsUsd.map(item => (
+                <div key={item.producto_id} className="flex gap-3 items-center border-b border-slate-50 pb-3 last:border-0">
+                  <div className="w-12 h-12 bg-slate-100 rounded flex-shrink-0 flex items-center justify-center text-[10px] text-slate-400">
+                    {item.imagen_url ? <img src={item.imagen_url} alt="" className="object-contain w-full h-full" /> : 'Sin foto'}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-mono text-[10px] text-slate-500">{item.sku}</div>
+                    <div className="font-medium text-xs line-clamp-2 leading-tight">{item.nombre}</div>
+                    <div className="text-xs text-slate-600 mt-1">{formatMoney(item.precio_neto, 'USD')}</div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <div className="flex items-center gap-1">
+                      <button onClick={() => actualizarCantidad(item.producto_id, item.cantidad - 1)} className="w-6 h-6 rounded border flex items-center justify-center text-xs hover:bg-slate-100">-</button>
+                      <span className="w-6 text-center text-xs font-medium">{item.cantidad}</span>
+                      <button onClick={() => actualizarCantidad(item.producto_id, item.cantidad + 1)} className="w-6 h-6 rounded border flex items-center justify-center text-xs hover:bg-slate-100">+</button>
+                    </div>
+                    <button onClick={() => quitar(item.producto_id)} className="text-[10px] text-red-500 hover:underline">Eliminar</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-4 pt-3 border-t font-semibold text-right text-green-700">Subtotal USD: {formatMoney(totalUsd, 'USD')}</div>
+        </div>
+
+        {/* BLOQUE ARS */}
+        <div className={`card flex flex-col ${itemsArs.length === 0 ? 'opacity-50' : ''}`}>
+          <div className="border-b pb-2 mb-3 flex justify-between items-center">
+            <h2 className="font-bold text-lg text-blue-700">Carrito en Pesos (ARS)</h2>
+            <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">{itemsArs.length} ítems</span>
+          </div>
+          {itemsArs.length === 0 ? <p className="text-sm text-slate-400 text-center my-8">No hay productos en pesos.</p> : (
+            <div className="space-y-4 flex-1">
+              {itemsArs.map(item => (
+                <div key={item.producto_id} className="flex gap-3 items-center border-b border-slate-50 pb-3 last:border-0">
+                  <div className="w-12 h-12 bg-slate-100 rounded flex-shrink-0 flex items-center justify-center text-[10px] text-slate-400">
+                    {item.imagen_url ? <img src={item.imagen_url} alt="" className="object-contain w-full h-full" /> : 'Sin foto'}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-mono text-[10px] text-slate-500">{item.sku}</div>
+                    <div className="font-medium text-xs line-clamp-2 leading-tight">{item.nombre}</div>
+                    <div className="text-xs text-slate-600 mt-1">{formatMoney(item.precio_neto, 'ARS')}</div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <div className="flex items-center gap-1">
+                      <button onClick={() => actualizarCantidad(item.producto_id, item.cantidad - 1)} className="w-6 h-6 rounded border flex items-center justify-center text-xs hover:bg-slate-100">-</button>
+                      <span className="w-6 text-center text-xs font-medium">{item.cantidad}</span>
+                      <button onClick={() => actualizarCantidad(item.producto_id, item.cantidad + 1)} className="w-6 h-6 rounded border flex items-center justify-center text-xs hover:bg-slate-100">+</button>
+                    </div>
+                    <button onClick={() => quitar(item.producto_id)} className="text-[10px] text-red-500 hover:underline">Eliminar</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-4 pt-3 border-t font-semibold text-right text-blue-700">Subtotal ARS: {formatMoney(totalArs, 'ARS')}</div>
+        </div>
+      </div>
+
+      {/* BOTONES DE ACCIÓN */}
+      <div className="card bg-slate-900 text-white flex flex-col md:flex-row items-center justify-between p-6 gap-4">
+        <div>
+          <h3 className="text-lg font-bold">Confirmar Acción</h3>
+          <p className="text-sm text-slate-300">
+            Podés confirmar el pedido o generar una cotización para revisar más tarde.
+          </p>
+        </div>
+        <div className="flex gap-3 w-full md:w-auto">
+          <button onClick={abrirModalCotizar} disabled={cotizando || loading} className="btn-ghost bg-white text-slate-900 hover:bg-slate-100 flex-1 md:flex-none py-3 px-6">
+            {cotizando ? 'Generando...' : 'Cotizar'}
+          </button>
+          <button onClick={confirmarPedido} disabled={loading || cotizando} className="btn-primary flex-1 md:flex-none py-3 px-8 text-base">
+            {loading ? 'Generando...' : 'Confirmar Pedido'}
+          </button>
+        </div>
+      </div>
+
+      {/* MODAL DE COTIZACIÓN */}
+      {modalCotizar && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md space-y-4 shadow-xl">
+            <h2 className="text-lg font-semibold">Seleccionar Cliente</h2>
+            <p className="text-sm text-slate-500">¿Para qué cliente estás cotizando?</p>
+            
+            <select 
+              className="input" 
+              value={clienteSeleccionado} 
+              onChange={(e) => setClienteSeleccionado(e.target.value)}
+            >
+              <option value="">— Seleccionar Cliente —</option>
+              {clientes.map(c => (
+                <option key={c.id} value={c.id}>
+                  {c.profiles?.nombre || 'Sin nombre'} ({c.email}) - {c.descuento_pct}% Dto
+                </option>
+              ))}
+            </select>
+
+            <div className="flex justify-end gap-2 pt-4">
+              <button onClick={() => setModalCotizar(false)} className="btn-ghost">Cancelar</button>
+              <button 
+                onClick={generarCotizacion} 
+                disabled={!clienteSeleccionado || cotizando} 
+                className="btn-primary"
+              >
+                {cotizando ? 'Generando...' : 'Generar Cotización'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

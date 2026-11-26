@@ -1,0 +1,90 @@
+import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { formatMoney } from '@/lib/utils';
+import Link from 'next/link';
+import { generarPedidoDesdeCotizacion, marcarCumplido } from './actions'; // <-- IMPORT ARRIBA
+
+export default async function DistribuidorCotizacionesPage() {
+  const supabase = createClient();
+  const admin = createAdminClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return <div>No auth</div>;
+
+  const { data: subClientes } = await admin.from('clientes').select('id').eq('distribuidor_id', user.id);
+  const ids = subClientes?.map(c => c.id) || [];
+
+  const { data: cotizaciones } = await admin
+    .from('pedidos')
+    .select('*, clientes(email, profiles(nombre))')
+    .eq('tipo_documento', 'cotizacion')
+    .in('cliente_id', ids)
+    .order('created_at', { ascending: false });
+
+  return (
+    <div className="space-y-4 max-w-5xl mx-auto">
+      <h1 className="text-2xl font-semibold">Cotizaciones de mis Clientes</h1>
+      
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-slate-500">
+            <tr>
+              <th>#</th>
+              <th>Fecha</th>
+              <th>Cliente</th>
+              <th>Moneda</th>
+              <th className="text-right">Total</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cotizaciones?.map(c => (
+              <tr key={c.id} className="border-t border-slate-100">
+                <td className="py-2 font-mono text-xs">#{c.numero}</td>
+                <td>{new Date(c.created_at).toLocaleDateString('es-AR')}</td>
+                <td>{c.clientes?.profiles?.nombre || c.clientes?.email}</td>
+                <td>{c.moneda}</td>
+                <td className="text-right font-medium">{formatMoney(c.total, c.moneda)}</td>
+                <td>
+                  <span className={`text-xs font-medium uppercase ${
+                    c.estado === 'borrador' ? 'text-amber-600' :
+                    c.estado === 'confirmada' ? 'text-green-600' :
+                    c.estado === 'cumplido' ? 'text-blue-600' : 'text-red-500'
+                  }`}>
+                    {c.estado}
+                  </span>
+                </td>
+                <td className="text-right space-x-2">
+                  <Link href={`/distribuidor/cotizaciones/${c.id}`} className="text-brand hover:underline text-xs">
+                    Ver
+                  </Link>
+                  
+                  {c.estado === 'confirmada' && (
+                    <>
+                      <form action={async () => {
+                        'use server';
+                        await generarPedidoDesdeCotizacion(c.id);
+                      }}>
+                        <button className="text-green-600 hover:underline text-xs">Generar Pedido</button>
+                      </form>
+                      
+                      <form action={async () => {
+                        'use server';
+                        await marcarCumplido(c.id);
+                      }}>
+                        <button className="text-blue-600 hover:underline text-xs">Marcar Cumplido</button>
+                      </form>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {(!cotizaciones || cotizaciones.length === 0) && (
+              <tr><td colSpan={7} className="py-6 text-center text-slate-400">No hay cotizaciones.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

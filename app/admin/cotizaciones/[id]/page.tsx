@@ -1,0 +1,77 @@
+import { createClient } from '@/lib/supabase/server';
+import { formatMoney } from '@/lib/utils';
+import { notFound } from 'next/navigation';
+import ItemsSelector from './ItemsSelector';
+
+export default async function AdminCotizacionDetallePage({ params }: { params: { id: string } }) {
+  const supabase = createClient();
+  
+  const { data: cotizacion } = await supabase
+    .from('pedidos')
+    .select(`*, clientes(email, telefono, profiles(nombre)), pedido_items(*), vendedores(nombre)`)
+    .eq('id', params.id)
+    .eq('tipo_documento', 'cotizacion')
+    .single();
+
+  if (!cotizacion) return notFound();
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div className="flex justify-between items-start">
+        <div>
+          <h1 className="text-2xl font-semibold">Cotización #{cotizacion.numero}</h1>
+          <p className="text-slate-500">{new Date(cotizacion.created_at).toLocaleString('es-AR')}</p>
+        </div>
+        <div className="flex gap-2">
+          <a 
+            href={`/api/pedidos/${cotizacion.id}/pdf`} 
+            target="_blank"
+            className="btn-ghost border border-slate-300"
+          >
+            📄 Ver PDF
+          </a>
+        </div>
+      </div>
+
+      {/* Datos del cliente y resumen */}
+      <div className="grid grid-cols-2 gap-4">
+        <div className="card">
+          <h3 className="font-semibold mb-2">Cliente</h3>
+          <div className="text-sm text-slate-600 space-y-1">
+            <p>{cotizacion.clientes?.profiles?.nombre}</p>
+            <p>{cotizacion.clientes?.email}</p>
+            <p>{cotizacion.clientes?.telefono || 'Sin teléfono'}</p>
+          </div>
+        </div>
+        <div className="card">
+          <h3 className="font-semibold mb-2">Resumen</h3>
+          <div className="text-sm text-slate-600 space-y-1">
+            <p>Vendedor: <b>{cotizacion.vendedores?.nombre || '—'}</b></p>
+            <p>Moneda: <b>{cotizacion.moneda}</b></p>
+            <p>Estado: <b className="uppercase">{cotizacion.estado}</b></p>
+          </div>
+        </div>
+      </div>
+
+      {/* Componente de selección de ítems */}
+      <ItemsSelector 
+        items={cotizacion.pedido_items} 
+        moneda={cotizacion.moneda} 
+        cotizacionId={cotizacion.id} 
+      />
+
+      {/* Totales de la cotización original */}
+      <div className="card">
+        <div className="ml-auto w-64 space-y-1 text-sm">
+          <div className="flex justify-between text-slate-600"><span>Subtotal Neto</span><span>{formatMoney(cotizacion.subtotal_neto_bruto, cotizacion.moneda)}</span></div>
+          {cotizacion.descuento_cliente_monto > 0 && (
+            <div className="flex justify-between text-green-600"><span>Descuento</span><span>-{formatMoney(cotizacion.descuento_cliente_monto, cotizacion.moneda)}</span></div>
+          )}
+          <div className="flex justify-between text-slate-600"><span>Subtotal con Dto</span><span>{formatMoney(cotizacion.subtotal_neto_final, cotizacion.moneda)}</span></div>
+          <div className="flex justify-between text-slate-600"><span>IVA</span><span>{formatMoney(cotizacion.iva_monto, cotizacion.moneda)}</span></div>
+          <div className="flex justify-between font-bold text-lg pt-2 border-t mt-2"><span>Total</span><span>{formatMoney(cotizacion.total, cotizacion.moneda)}</span></div>
+        </div>
+      </div>
+    </div>
+  );
+}

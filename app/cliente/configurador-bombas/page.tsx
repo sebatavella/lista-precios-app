@@ -1,0 +1,176 @@
+'use client';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import { useCarrito } from '@/lib/carrito';
+import { formatMoney } from '@/lib/utils';
+import BotonVolver from '../components/BotonVolver';
+
+// Definimos las opciones basadas en el PDF
+const series = ['G1A', 'G1AE', 'BG1G1', 'BG2G1'];
+const giros = [{ id: 'D', label: 'Derecha' }, { id: 'I', label: 'Izquierda' }];
+const caudales = ['4', '8', '11', '16', '22', '32', '38', '45'];
+const ejes = ['D', 'D1', 'E', 'E3', 'E10', 'E11', 'E14', 'F', 'F1', 'F3', 'F5', 'F7', 'F8', 'F18', 'J', 'J3'];
+const tomas = ['D1', 'F', 'F1', 'F4', 'F8', 'F10', 'F12', 'F19'];
+const cuerpos = ['F', 'J', 'L'];
+const tapas = ['H9', 'L', 'L1', 'LM', 'V', 'V3', 'V6', 'W', 'W4', 'W7', 'W8', 'W13', 'W15', 'W16', 'W17'];
+
+export default function ConfiguradorBombasPage() {
+  const supabase = createClient();
+  const router = useRouter();
+  const { agregar } = useCarrito();
+
+  const [paso, setPaso] = useState(1);
+  const [seleccion, setSeleccion] = useState({
+    serie: '', giro: '', caudal: '', eje: '', toma: '', cuerpo: '', tapa: ''
+  });
+  const [producto, setProducto] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [buscando, setBuscando] = useState(false);
+
+  const armarCodigo = () => {
+    return `${seleccion.serie}-${seleccion.giro}-${seleccion.caudal}-${seleccion.eje}-${seleccion.toma}-${seleccion.cuerpo}-${seleccion.tapa}`.toUpperCase();
+  };
+
+  const buscarProducto = async () => {
+    setBuscando(true);
+    setError(null);
+    const codigo = armarCodigo();
+
+    const { data } = await supabase
+      .from('productos')
+      .select('*')
+      .eq('codigo_configurador', codigo)
+      .eq('activo', true)
+      .single();
+
+    if (data) {
+      setProducto(data);
+    } else {
+      setError(`La combinación "${codigo}" no se encuentra en la lista de precios. Consultá con tu vendedor.`);
+    }
+    setBuscando(false);
+  };
+
+  const handleAgregar = () => {
+    if (!producto) return;
+    agregar({
+      producto_id: producto.id,
+      sku: producto.sku,
+      nombre: producto.nombre,
+      moneda: producto.moneda,
+      cantidad: 1,
+      precio_neto: producto.precio_neto,
+      iva_pct: producto.iva_pct,
+      imagen_url: producto.imagen_url,
+    });
+    router.push('/cliente/carrito');
+  };
+
+  const reiniciar = () => {
+    setPaso(1);
+    setSeleccion({ serie: '', giro: '', caudal: '', eje: '', toma: '', cuerpo: '', tapa: '' });
+    setProducto(null);
+    setError(null);
+  };
+
+  const Selector = ({ opciones, campo, titulo }: { opciones: any[], campo: keyof typeof seleccion, titulo: string }) => (
+    <div className="space-y-4">
+      <h2 className="text-xl font-semibold text-brand">{titulo}</h2>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {opciones.map((op) => {
+          const valor = typeof op === 'string' ? op : op.id;
+          const label = typeof op === 'string' ? op : op.label;
+          return (
+            <button
+              key={valor}
+              onClick={() => {
+                setSeleccion({ ...seleccion, [campo]: valor });
+                setPaso(paso + 1);
+              }}
+              className={`p-4 rounded-lg border-2 text-center transition-all ${
+                seleccion[campo] === valor ? 'border-brand bg-blue-50' : 'border-slate-200 hover:border-blue-300'
+              }`}
+            >
+              <div className="font-semibold text-lg">{valor}</div>
+              {typeof op !== 'string' && <div className="text-xs text-slate-500">{label}</div>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-6">
+      <BotonVolver href="/cliente/configuradores" />
+
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-brand">Configurador de Bombas</h1>
+          <p className="text-sm text-slate-500">Armá el código exacto de tu bomba paso a paso.</p>
+        </div>
+        <button onClick={reiniciar} className="text-sm text-slate-500 hover:text-red-500 underline">Reiniciar</button>
+      </div>
+
+      {/* Barra de progreso */}
+      <div className="flex gap-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+        {[1, 2, 3, 4, 5, 6, 7].map(p => (
+          <div key={p} className={`flex-1 ${paso >= p ? 'bg-brand' : 'bg-transparent'}`} />
+        ))}
+      </div>
+
+      <div className="card min-h-[300px] flex flex-col justify-center">
+        {paso === 1 && <Selector opciones={series} campo="serie" titulo="1. Elegí la Serie" />}
+        {paso === 2 && <Selector opciones={giros} campo="giro" titulo="2. Elegí el Giro" />}
+        {paso === 3 && <Selector opciones={caudales} campo="caudal" titulo="3. Elegí el Caudal (L/min)" />}
+        {paso === 4 && <Selector opciones={ejes} campo="eje" titulo="4. Elegí el Tipo de Eje" />}
+        {paso === 5 && <Selector opciones={tomas} campo="toma" titulo="5. Elegí la Toma" />}
+        {paso === 6 && <Selector opciones={cuerpos} campo="cuerpo" titulo="6. Elegí el Tipo de Cuerpo" />}
+        {paso === 7 && <Selector opciones={tapas} campo="tapa" titulo="7. Elegí la Tapa Trasera" />}
+
+        {paso > 1 && !producto && (
+          <div className="mt-6 flex justify-start">
+            <button onClick={() => setPaso(paso - 1)} className="text-sm text-slate-500 hover:text-brand">
+              ← Volver al paso anterior
+            </button>
+          </div>
+        )}
+      </div>
+
+      {paso > 7 && !producto && (
+        <div className="card text-center space-y-4">
+          <h2 className="text-xl font-semibold">Código Armado:</h2>
+          <div className="text-2xl font-mono bg-slate-100 p-3 rounded text-brand font-bold">
+            {armarCodigo()}
+          </div>
+          <button onClick={buscarProducto} disabled={buscando} className="btn-primary w-full py-3">
+            {buscando ? 'Buscando...' : 'Buscar Precio y Disponibilidad'}
+          </button>
+          {error && <div className="text-red-600 bg-red-50 p-3 rounded text-sm">{error}</div>}
+        </div>
+      )}
+
+      {producto && (
+        <div className="card border-green-200 bg-green-50">
+          <h2 className="text-xl font-semibold text-green-800 mb-2">¡Producto Encontrado!</h2>
+          <div className="flex justify-between items-start bg-white p-4 rounded border border-green-100">
+            <div>
+              <div className="text-xs font-mono text-slate-500">{producto.sku}</div>
+              <div className="font-semibold text-lg">{producto.nombre}</div>
+              <div className="text-sm text-slate-500 mt-1">Código: {producto.codigo_configurador}</div>
+            </div>
+            <div className="text-right">
+              <div className="text-2xl font-bold text-brand">{formatMoney(producto.precio_neto, producto.moneda)}</div>
+              <div className="text-xs text-slate-400 uppercase">Precio Neto</div>
+            </div>
+          </div>
+          <div className="flex gap-2 mt-4">
+            <button onClick={handleAgregar} className="btn-primary flex-1 py-3">Agregar al Carrito</button>
+            <button onClick={reiniciar} className="btn-ghost">Configurar otra</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,86 @@
+'use server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+
+export async function convertirEnPedido(cotizacionId: string, itemsSeleccionados: string[]) {
+  const admin = createAdminClient();
+
+  // 1. Traemos la cotización original y sus ítems
+  const { data: cotizacion } = await admin
+    .from('pedidos')
+    .select('*, pedido_items(*)')
+    .eq('id', cotizacionId)
+    .single();
+
+  if (!cotizacion) throw new Error('Cotización no encontrada');
+
+  // 2. Filtramos los ítems seleccionados
+  const itemsFiltrados = cotizacion.pedido_items.filter((i: any) => itemsSeleccionados.includes(i.id));
+  if (itemsFiltrados.length === 0) throw new Error('No hay ítems seleccionados');
+
+  // 3. Recalculamos los totales con los ítems seleccionados
+  let nuevoSubtotalBruto = 0;
+  let nuevoIva = 0;
+  itemsFiltrados.forEach((item: any) => {
+    nuevoSubtotalBruto += item.subtotal_neto_linea;
+  });
+
+  // El descuento del cliente se aplica sobre el nuevo subtotal (en cascada)
+  const dtoClientePct = cotizacion.descuento_cliente_pct || 0;
+  const nuevoDtoClienteMonto = nuevoSubtotalBruto * (dtoClientePct / 100);
+  const nuevoSubtotalFinal = nuevoSubtotalBruto - nuevoDtoClienteMonto;
+
+  // Recalculamos el IVA prorrateado
+  itemsFiltrados.forEach((item: any) => {
+    const base = item.subtotal_neto_linea * (1 - dtoClientePct / 100);
+    nuevoIva += base * (item.iva_pct_snapshot / 100);
+  });
+
+  const nuevoTotal = nuevoSubtotalFinal + nuevoIva;
+
+  // 4. Crear el nuevo pedido
+  const { data: nuevoPedido, error: errPedido } = await admin
+    .from('pedidos')
+    .insert({
+      cliente_id: cotizacion.cliente_id,
+      vendedor_id: cotizacion.vendedor_id,
+      moneda: cotizacion.moneda,
+      estado: 'pendiente',
+      tipo_documento: 'pedido',
+      subtotal_neto_bruto: nuevoSubtotalBruto,
+      descuento_cliente_monto: nuevoDtoClienteMonto,
+      subtotal_neto_final: nuevoSubtotalFinal,
+      iva_monto: nuevoIva,
+      total: nuevoTotal,
+      notas: cotizacion.notas,
+      version_lista: cotizacion.version_lista
+    })
+    .select('id')
+    .single();
+
+  if (errPedido) throw new Error(errPedido.message);
+
+  // 5. Copiar los ítems seleccionados al nuevo pedido
+  const nuevosItems = itemsFiltrados.map((i: any) => ({
+    pedido_id: nuevoPedido.id,
+    producto_id: i.producto_id,
+    sku_snapshot: i.sku_snapshot,
+    nombre_snapshot: i.nombre_snapshot,
+    cantidad: i.cantidad,
+    precio_neto_snapshot: i.precio_neto_snapshot,
+    iva_pct_snapshot: i.iva_pct_snapshot,
+    descuento_cantidad_pct: i.descuento_cantidad_pct,
+    precio_neto_con_dto_cant: i.precio_neto_con_dto_cant,
+    subtotal_neto_linea: i.subtotal_neto_linea
+  }));
+
+  await admin.from('pedido_items').insert(nuevosItems);
+
+  // 6. Borrar la cotización original
+  await admin.from('pedidos').delete().eq('id', cotizacionId);
+
+  revalidatePath('/admin/cotizaciones');
+  revalidatePath('/admin/pedidos');
+  redirect('/admin/pedidos');
+}

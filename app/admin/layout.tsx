@@ -1,0 +1,94 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import Link from 'next/link';
+import Image from 'next/image';
+
+const links: [string, string][] = [
+  ['Inicio', '/cliente/home'],
+  ['Productos', '/admin/productos'],
+  ['Importar', '/admin/productos/importar'],
+  ['Subir Fotos', '/admin/productos/fotos'],
+  ['Categorías', '/admin/categorias'],
+  ['Reglas', '/admin/reglas'],
+  ['Clientes', '/admin/clientes'],
+  ['Vendedores', '/admin/vendedores'],
+  ['Pedidos', '/admin/pedidos'],
+  ['Cotizaciones', '/admin/cotizaciones'],
+  ['Versiones', '/admin/versiones'],
+  ['Catálogos', '/admin/catalogos']
+];
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const supabase = createClient();
+  const [loading, setLoading] = useState(true);
+  const [pendientes, setPendientes] = useState(0);
+  const [userName, setUserName] = useState('');
+
+  useEffect(() => {
+    const checkUser = async () => {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { router.replace('/login'); return; }
+
+      const { data: profile } = await supabase.from('profiles').select('rol, nombre').eq('id', user.id).single();
+      if (profile?.rol !== 'admin' && profile?.rol !== 'supervisor') { router.replace('/'); return; }
+      
+      if (profile?.nombre) setUserName(profile.nombre);
+
+      const { count } = await supabase.from('pedidos').select('*', { count: 'exact', head: true }).eq('estado', 'pendiente').eq('tipo_documento', 'pedido');
+      setPendientes(count || 0);
+      setLoading(false);
+    };
+    checkUser();
+  }, []);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.push('/login');
+  }
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><p className="text-slate-500 animate-pulse">Verificando acceso...</p></div>;
+
+  return (
+    <div className="min-h-screen flex bg-slate-50">
+      <aside className="w-56 border-r border-slate-200 bg-white p-4 flex flex-col">
+        <div className="mb-6">
+          <Image src="/logo-hydrom.png" alt="Hydrom" width={140} height={50} className="object-contain" priority />
+          <p className="text-[10px] text-slate-400 uppercase tracking-wider mt-1">Panel de Administración</p>
+        </div>
+
+        <div className="space-y-1 flex-1">
+          {links.map(([label, href]) => (
+            <Link key={href} href={href}
+                  className="block rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-brand transition-colors flex justify-between items-center">
+              <span>{label}</span>
+              {label === 'Pedidos' && pendientes > 0 && (
+                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{pendientes}</span>
+              )}
+            </Link>
+          ))}
+        </div>
+
+        <div className="mt-auto pt-4 border-t border-slate-200 space-y-2">
+          <div className="text-xs text-slate-500 mb-2">Logueado como: <b>{userName || 'Admin'}</b></div>
+          
+          <Link href="/perfil" className="block rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
+            👤 Mi Perfil
+          </Link>
+          
+          <a href="/api/export" download className="block rounded px-3 py-2 text-sm text-brand hover:bg-blue-50 border border-brand/20 font-medium text-center">
+            📥 Exportar a Excel
+          </a>
+          <button onClick={handleLogout} className="w-full text-left rounded px-3 py-2 text-sm text-red-600 hover:bg-red-50 font-medium">
+            🚪 Cerrar Sesión
+          </button>
+        </div>
+      </aside>
+      <main className="flex-1 p-6">{children}</main>
+    </div>
+  );
+}

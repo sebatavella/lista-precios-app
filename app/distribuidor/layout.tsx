@@ -1,0 +1,72 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import Link from 'next/link';
+import Image from 'next/image';
+
+export default function DistribuidorLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const supabase = createClient();
+  const [loading, setLoading] = useState(true);
+  const [logoDistribuidor, setLogoDistribuidor] = useState<string | null>(null);
+  const [userName, setUserName] = useState('');
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) { router.replace('/login'); return; }
+      
+      supabase.from('profiles').select('rol, nombre').eq('id', user.id).single().then(({ data: profile }) => {
+        if (profile?.rol !== 'distribuidor') { router.replace('/'); return; }
+        
+        if (profile?.nombre) setUserName(profile.nombre);
+        
+        supabase.from('clientes').select('logo_url').eq('id', user.id).single().then(({ data }) => {
+          if (data?.logo_url) setLogoDistribuidor(data.logo_url);
+          setLoading(false);
+        });
+      });
+    });
+  }, []);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.push('/login');
+  }
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><p className="text-slate-500 animate-pulse">Cargando panel...</p></div>;
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
+          <Link href="/distribuidor" className="flex items-center gap-4">
+            <Image src="/logo-hydrom.png" alt="Hydrom" width={120} height={60} className="h-14 w-auto object-contain" priority />
+            {logoDistribuidor && (
+              <>
+                <span className="text-slate-300 text-xl">|</span>
+                <img src={logoDistribuidor} alt="Distribuidor" className="h-12 w-auto object-contain" />
+              </>
+            )}
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider hidden sm:block mt-1">Distribuidor</span>
+          </Link>
+          
+          <nav className="flex gap-4 text-sm items-center">
+            <Link href="/cliente/home" className="hover:text-brand">Inicio</Link>
+            <Link href="/distribuidor" className="hover:text-brand">Mis Clientes</Link>
+            <Link href="/distribuidor/cotizaciones" className="hover:text-brand">Cotizaciones</Link>
+            <Link href="/distribuidor/configuracion" className="hover:text-brand">Mi Marca</Link>
+            <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
+            <Link href="/perfil" className="hover:text-brand">Mi Perfil</Link>
+            <Link href="/cliente/carrito" className="btn-primary px-3 py-1.5 text-sm">Carrito</Link>
+            <div className="text-xs text-slate-500 border-l border-slate-200 pl-4 ml-2">
+              <b>{userName || 'Distribuidor'}</b>
+            </div>
+            <button onClick={handleLogout} className="text-red-500 hover:text-red-700 font-medium ml-2">Salir</button>
+          </nav>
+        </div>
+      </header>
+      <main className="max-w-7xl mx-auto p-4">{children}</main>
+    </div>
+  );
+}

@@ -1,0 +1,134 @@
+import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { formatMoney } from '@/lib/utils';
+import Link from 'next/link';
+
+export default async function AdminPedidosPage({
+  searchParams
+}: { searchParams: { estado?: string; q?: string; desde?: string; hasta?: string } }) {
+  const supabase = createClient();
+  const admin = createAdminClient();
+  
+  const estadoFiltro = searchParams.estado || 'pendiente';
+  const q = searchParams.q || '';
+  const desde = searchParams.desde || '';
+  const hasta = searchParams.hasta || '';
+
+  // 1. Obtenemos los IDs de los clientes directos (sin distribuidor)
+  const { data: clientesDirectos } = await admin
+    .from('clientes')
+    .select('id')
+    .is('distribuidor_id', null);
+
+  const idsDirectos = clientesDirectos?.map(c => c.id) || [];
+
+  let query = admin
+    .from('pedidos')
+    .select('*, clientes(email, profiles(nombre)), vendedores(nombre)')
+    .eq('tipo_documento', 'pedido')
+    .in('cliente_id', idsDirectos) // <-- FILTRO CLAVE
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (estadoFiltro !== 'todos') {
+    query = query.eq('estado', estadoFiltro);
+  }
+
+  if (q) {
+    if (!isNaN(Number(q))) {
+      query = query.eq('numero', Number(q));
+    } else {
+      query = query.ilike('clientes.email', `%${q}%`);
+    }
+  }
+
+  if (desde) query = query.gte('created_at', desde);
+  if (hasta) query = query.lte('created_at', hasta + 'T23:59:59');
+
+  const { data: pedidos } = await query;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h1 className="text-2xl font-semibold">Pedidos Directos (Hydrom)</h1>
+        <div className="flex gap-2 text-sm">
+          {['pendiente', 'confirmado', 'rechazado', 'todos'].map(e => (
+            <Link 
+              key={e} 
+              href={`/admin/pedidos?estado=${e}&q=${q}&desde=${desde}&hasta=${hasta}`}
+              className={`px-3 py-1.5 rounded-md capitalize ${estadoFiltro === e ? 'bg-brand text-white' : 'bg-white border border-slate-200 hover:bg-slate-50'}`}
+            >
+              {e}
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      <form className="card grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+        <div>
+          <label className="text-xs font-medium text-slate-500">Buscar (N° o Email)</label>
+          <input name="q" defaultValue={q} placeholder="Ej: 123" className="input text-sm" />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-500">Desde</label>
+          <input name="desde" type="date" defaultValue={desde} className="input text-sm" />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-500">Hasta</label>
+          <input name="hasta" type="date" defaultValue={hasta} className="input text-sm" />
+        </div>
+        <div className="flex gap-2">
+          <input type="hidden" name="estado" value={estadoFiltro} />
+          <button type="submit" className="btn-primary w-full">Filtrar</button>
+          <Link href={`/admin/pedidos?estado=${estadoFiltro}`} className="btn-ghost">Limpiar</Link>
+        </div>
+      </form>
+
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-slate-500">
+            <tr>
+              <th className="py-2">#</th>
+              <th>Fecha</th>
+              <th>Cliente</th>
+              <th>Vendedor</th>
+              <th>Moneda</th>
+              <th className="text-right">Total</th>
+              <th>Estado</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {pedidos?.map(p => (
+              <tr key={p.id} className="border-t border-slate-100 hover:bg-slate-50">
+                <td className="py-2 font-mono text-xs">#{p.numero}</td>
+                <td>{new Date(p.created_at).toLocaleDateString('es-AR')}</td>
+                <td>{p.clientes?.profiles?.nombre || p.clientes?.email}</td>
+                <td>{p.vendedores?.nombre || '—'}</td>
+                <td>{p.moneda}</td>
+                <td className="text-right font-medium">{formatMoney(p.total, p.moneda)}</td>
+                <td>
+                  <span className={`text-xs font-medium uppercase ${
+                    p.estado === 'pendiente' ? 'text-amber-600' :
+                    p.estado === 'confirmado' ? 'text-green-600' :
+                    'text-red-600'
+                  }`}>
+                    {p.estado}
+                  </span>
+                </td>
+                <td className="text-right">
+                  <Link href={`/admin/pedidos/${p.id}`} className="text-brand hover:underline text-xs">
+                    Ver detalle
+                  </Link>
+                </td>
+              </tr>
+            ))}
+            {(!pedidos || pedidos.length === 0) && (
+              <tr><td colSpan={8} className="py-8 text-center text-slate-400">No hay pedidos que coincidan.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

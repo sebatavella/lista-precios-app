@@ -1,0 +1,209 @@
+'use client';
+import { useState, useEffect } from 'react';
+import { createClient } from '@/lib/supabase/client';
+
+type Vendedor = { id: string; nombre: string };
+type Cliente = any;
+
+// --- COMPONENTE PARA ASIGNAR REGLAS ---
+function AsignarReglas({ clienteId }: { clienteId: string }) {
+  const supabase = createClient();
+  const [reglas, setReglas] = useState<any[]>([]);
+  const [asignadas, setAsignadas] = useState<string[]>([]);
+
+  useEffect(() => {
+    supabase.from('reglas_descuento').select('*').then(({ data }) => setReglas(data ?? []));
+    supabase.from('cliente_reglas').select('regla_id').eq('cliente_id', clienteId).then(({ data }) => {
+      setAsignadas(data?.map(d => d.regla_id) ?? []);
+    });
+  }, [clienteId, supabase]);
+
+  async function toggle(reglaId: string) {
+    if (asignadas.includes(reglaId)) {
+      await supabase.from('cliente_reglas').delete().match({ cliente_id: clienteId, regla_id: reglaId });
+      setAsignadas(asignadas.filter(id => id !== reglaId));
+    } else {
+      await supabase.from('cliente_reglas').insert({ cliente_id: clienteId, regla_id: reglaId });
+      setAsignadas([...asignadas, reglaId]);
+    }
+  }
+
+  if (reglas.length === 0) return <span className="text-xs text-slate-400">No hay reglas</span>;
+
+  return (
+    <div className="flex flex-wrap gap-1 mt-1">
+      {reglas.map(r => (
+        <button 
+          key={r.id}
+          onClick={() => toggle(r.id)}
+          type="button"
+          className={`text-[10px] px-2 py-1 rounded border transition-colors ${
+            asignadas.includes(r.id) 
+              ? 'bg-green-100 border-green-300 text-green-800 font-medium' 
+              : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
+          }`}
+        >
+          {r.nombre || `${r.cantidad_minima}+ (${r.descuento_pct}%)`}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function ClientesManager({
+  clientesIniciales, vendedores, distribuidores
+}: { clientesIniciales: Cliente[]; vendedores: Vendedor[]; distribuidores: { id: string, nombre: string }[] }) {
+  const supabase = createClient();
+  const [clientes, setClientes] = useState(clientesIniciales);
+  const [form, setForm] = useState({
+    email: '', nombre: '', descuento_pct: 0, vendedor_id: '', distribuidor_id: '', rol: 'cliente'
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [creando, setCreando] = useState(false);
+
+  async function refrescar() {
+    const { data } = await supabase.from('clientes')
+      .select('*, profiles(nombre, rol), vendedores(nombre), distribuidor:distribuidor_id(profiles(nombre))')
+      .order('created_at', { ascending: false });
+    setClientes(data ?? []);
+  }
+
+  async function invitar(e: React.FormEvent) {
+    e.preventDefault(); setError(null); setOk(null);
+    setCreando(true);
+    const res = await fetch('/api/clientes/invitar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(form)
+    });
+    setCreando(false);
+    const json = await res.json();
+    
+    if (!res.ok) return setError(json.error ?? 'Error al invitar');
+    
+    // Mostramos la contraseña temporal
+    setOk(`¡Cliente creado! Contraseña temporal: ${json.passwordTemporal}`);
+    
+    setForm({ email: '', nombre: '', descuento_pct: 0, vendedor_id: '', distribuidor_id: '', rol: 'cliente' });
+    await refrescar();
+  }
+
+  async function actualizarCliente(id: string, campos: any) {
+    const { error } = await supabase.from('clientes').update(campos).eq('id', id);
+    if (error) return setError(error.message);
+    await refrescar();
+  }
+
+  return (
+    <>
+      <form onSubmit={invitar} className="card grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
+        <div className="lg:col-span-2">
+          <label className="text-xs font-medium text-slate-500">Email</label>
+          <input className="input" type="email" placeholder="cliente@mail.com"
+            value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-500">Nombre</label>
+          <input className="input" placeholder="Nombre" value={form.nombre} onChange={e => setForm({ ...form, nombre: e.target.value })} required />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-500">Rol</label>
+          <select className="input" value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })}>
+            <option value="cliente">Cliente</option>
+            <option value="distribuidor">Distribuidor</option>
+          </select>
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-500">% Descuento</label>
+          <input className="input" type="number" placeholder="0" value={form.descuento_pct} onChange={e => setForm({ ...form, descuento_pct: Number(e.target.value) })} />
+        </div>
+        <div>
+          <button className="btn-primary w-full" disabled={creando}>
+            {creando ? '...' : 'Invitar'}
+          </button>
+        </div>
+        
+        <div className="lg:col-span-3">
+          <label className="text-xs font-medium text-slate-500">Vendedor (opcional)</label>
+          <select className="input" value={form.vendedor_id} onChange={e => setForm({ ...form, vendedor_id: e.target.value })}>
+            <option value="">— Sin vendedor —</option>
+            {vendedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
+        </div>
+        <div className="lg:col-span-3">
+          <label className="text-xs font-medium text-slate-500">Distribuidor (si aplica)</label>
+          <select className="input" value={form.distribuidor_id} onChange={e => setForm({ ...form, distribuidor_id: e.target.value })}>
+            <option value="">— Ninguno (Hydrom directo) —</option>
+            {distribuidores.map(d => <option key={d.id} value={d.id}>{d.nombre}</option>)}
+          </select>
+        </div>
+      </form>
+
+      {error && <p className="text-red-600 text-sm mt-2">{error}</p>}
+      {ok && <p className="text-green-700 text-sm mt-2 bg-green-50 p-2 rounded">{ok}</p>}
+
+      <div className="card overflow-x-auto mt-4">
+        <table className="w-full text-sm">
+          <thead className="text-left text-slate-500">
+            <tr>
+              <th>Email</th>
+              <th>Nombre / Rol</th>
+              <th>% Dto Base</th>
+              <th>Reglas</th>
+              <th>Vendedor</th>
+              <th>Distribuidor</th>
+              <th>Activo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {clientes.map(c => (
+              <tr key={c.id} className="border-t border-slate-100">
+                <td className="py-3 font-mono text-xs">{c.email}</td>
+                <td>
+                  <div className="font-medium">{c.profiles?.nombre ?? '—'}</div>
+                  <div className="text-[10px] uppercase text-brand font-bold">{c.profiles?.rol}</div>
+                </td>
+                
+                <td>
+                  <input type="number" min="0" max="100" step="0.01"
+                    className="input w-20"
+                    defaultValue={c.descuento_pct}
+                    onBlur={(e) => actualizarCliente(c.id, { descuento_pct: Number(e.target.value) })} />
+                </td>
+                <td className="py-2">
+                  <AsignarReglas clienteId={c.id} />
+                </td>
+                
+                <td>
+                  <select 
+                    className="input" 
+                    defaultValue={c.vendedor_id ?? ''}
+                    onChange={(e) => actualizarCliente(c.id, { vendedor_id: e.target.value || null })}
+                  >
+                    <option value="">—</option>
+                    {vendedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <select 
+                    className="input" 
+                    defaultValue={c.distribuidor_id ?? ''}
+                    onChange={(e) => actualizarCliente(c.id, { distribuidor_id: e.target.value || null })}
+                  >
+                    <option value="">—</option>
+                    {distribuidores.map(d => <option key={d.id} value={d.id}>{d.nombre}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <input type="checkbox" defaultChecked={c.activo}
+                    onChange={e => actualizarCliente(c.id, { activo: e.target.checked })} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
