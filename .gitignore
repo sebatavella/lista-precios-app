@@ -1,0 +1,12 @@
+# Dependencias
+/node_modules
+
+# Next.js build
+/.next/
+/out/
+
+# Archivos de entorno
+.env*.local
+
+# Sistema
+.DS_Store
