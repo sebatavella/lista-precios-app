@@ -101,11 +101,31 @@ export default function ClientesManager({
     await refrescar();
   }
 
+  async function cambiarActivo(id: string, activo: boolean) {
+    setError(null); setOk(null);
+    const res = await fetch('/api/clientes/activar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, activo })
+    });
+    const json = await res.json();
+    if (!res.ok) setError(json.error ?? 'Error al cambiar el estado');
+    else if (json.mailEnviado === true) setOk('Usuario habilitado. Se le envió un mail de aviso.');
+    else if (json.mailEnviado === false) setError('Usuario habilitado, pero no se pudo enviar el mail de aviso.');
+    await refrescar();
+  }
+
   async function actualizarCliente(id: string, campos: any) {
     const { error } = await supabase.from('clientes').update(campos).eq('id', id);
     if (error) return setError(error.message);
     await refrescar();
   }
+
+  // Pendientes de aprobación primero; el resto conserva el orden original
+  const ordenados = [...clientes].sort(
+    (a, b) => Number(a.activo !== false) - Number(b.activo !== false)
+  );
+  const pendientes = clientes.filter(c => c.activo === false).length;
 
   return (
     <>
@@ -154,6 +174,12 @@ export default function ClientesManager({
 
       {error && <p className="text-red-600 text-sm mt-2">{error}</p>}
       {ok && <p className="text-green-700 text-sm mt-2 bg-green-50 p-2 rounded">{ok}</p>}
+      {pendientes > 0 && (
+        <p className="text-amber-800 text-sm mt-2 bg-amber-50 border border-amber-200 p-2 rounded">
+          Hay {pendientes} {pendientes === 1 ? 'usuario pendiente' : 'usuarios pendientes'} de aprobación.
+          Revisá sus datos y tildá "Activo" para habilitarlos.
+        </p>
+      )}
 
       <div className="card overflow-x-auto mt-4">
         <table className="w-full text-sm">
@@ -169,7 +195,7 @@ export default function ClientesManager({
             </tr>
           </thead>
           <tbody>
-            {clientes.map(c => (
+            {ordenados.map(c => (
               <tr key={c.id} className={`border-t border-slate-100 ${c.activo === false ? 'bg-amber-50' : ''}`}>
                 <td className="py-3 font-mono text-xs">{c.email}</td>
                 <td>
@@ -218,8 +244,8 @@ export default function ClientesManager({
                   </select>
                 </td>
                 <td>
-                  <input type="checkbox" defaultChecked={c.activo}
-                    onChange={e => actualizarCliente(c.id, { activo: e.target.checked })} />
+                  <input key={`${c.id}-${c.activo}`} type="checkbox" defaultChecked={c.activo}
+                    onChange={e => cambiarActivo(c.id, e.target.checked)} />
                 </td>
               </tr>
             ))}
