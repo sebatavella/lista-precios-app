@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });
 
   const { data: prof } = await admin.from('profiles').select('rol').eq('id', user.id).single();
-  const { data: clienteActual } = await admin.from('clientes').select('empresa_id, es_admin_cliente').eq('id', user.id).single();
+  const { data: clienteActual } = await admin.from('clientes').select('empresa_id, es_admin_cliente, descuento_pct, vendedor_id').eq('id', user.id).single();
 
   const puedeInvitar = 
     (prof && ['admin', 'supervisor', 'distribuidor'].includes(prof.rol)) ||
@@ -23,6 +23,17 @@ export async function POST(req: Request) {
     data = invitarClienteSchema.parse(await req.json());
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 400 });
+  }
+
+  const esStaff = !!prof && ['admin', 'supervisor'].includes(prof.rol);
+  if (!esStaff) {
+    // Solo admin/supervisor pueden crear distribuidores
+    data.rol = 'cliente';
+    if (prof?.rol !== 'distribuidor') {
+      // Admin de empresa: el usuario nuevo hereda descuento y vendedor de quien invita
+      data.descuento_pct = clienteActual?.descuento_pct ?? 0;
+      data.vendedor_id = clienteActual?.vendedor_id ?? null;
+    }
   }
 
   // Determinar el rol y la empresa

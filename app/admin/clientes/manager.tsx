@@ -89,6 +89,18 @@ export default function ClientesManager({
     await refrescar();
   }
 
+  async function cambiarRol(id: string, rol: string) {
+    setError(null);
+    const res = await fetch('/api/clientes/rol', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, rol })
+    });
+    const json = await res.json();
+    if (!res.ok) setError(json.error ?? 'Error al cambiar el rol');
+    await refrescar();
+  }
+
   async function actualizarCliente(id: string, campos: any) {
     const { error } = await supabase.from('clientes').update(campos).eq('id', id);
     if (error) return setError(error.message);
@@ -158,11 +170,21 @@ export default function ClientesManager({
           </thead>
           <tbody>
             {clientes.map(c => (
-              <tr key={c.id} className="border-t border-slate-100">
+              <tr key={c.id} className={`border-t border-slate-100 ${c.activo === false ? 'bg-amber-50' : ''}`}>
                 <td className="py-3 font-mono text-xs">{c.email}</td>
                 <td>
                   <div className="font-medium">{c.profiles?.nombre ?? '—'}</div>
-                  <div className="text-[10px] uppercase text-brand font-bold">{c.profiles?.rol}</div>
+                  <select
+                    className="input text-[11px] py-1 mt-1"
+                    value={c.profiles?.rol ?? 'cliente'}
+                    onChange={e => cambiarRol(c.id, e.target.value)}
+                  >
+                    <option value="cliente">Cliente</option>
+                    <option value="distribuidor">Distribuidor</option>
+                    <option value="supervisor">Supervisor</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  {c.activo === false && <div className="text-[10px] font-bold text-amber-700">PENDIENTE DE APROBACIÓN</div>}
                 </td>
                 
                 <td>
