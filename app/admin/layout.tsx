@@ -7,7 +7,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 
 const links: [string, string][] = [
-  ['Inicio', '/cliente/home'],
+  ['Inicio', '/admin'],
   ['Productos', '/admin/productos'],
   ['Importar', '/admin/productos/importar'],
   ['Subir Fotos', '/admin/productos/fotos'],

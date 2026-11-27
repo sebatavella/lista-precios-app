@@ -82,8 +82,13 @@ export default function ClientesManager({
     
     if (!res.ok) return setError(json.error ?? 'Error al invitar');
     
-    // Mostramos la contraseña temporal
-    setOk(`¡Cliente creado! Contraseña temporal: ${json.passwordTemporal}`);
+    if (json.mailEnviado) {
+      setOk('Cliente creado. Le enviamos un mail con el link para elegir su contraseña.');
+    } else if (json.linkAcceso) {
+      setOk(`Cliente creado, pero no se pudo enviar el mail. Pasale este link para que elija su contraseña: ${json.linkAcceso}`);
+    } else {
+      setError('Cliente creado, pero no se pudo generar el link de acceso. Usá "Reenviar acceso" en la tabla.');
+    }
     
     setForm({ email: '', nombre: '', descuento_pct: 0, vendedor_id: '', distribuidor_id: '', rol: 'cliente' });
     await refrescar();
@@ -99,6 +104,20 @@ export default function ClientesManager({
     const json = await res.json();
     if (!res.ok) setError(json.error ?? 'Error al cambiar el rol');
     await refrescar();
+  }
+
+  async function reenviarAcceso(id: string) {
+    setError(null); setOk(null);
+    const res = await fetch('/api/clientes/reenviar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id })
+    });
+    const json = await res.json();
+    if (!res.ok) return setError(json.error ?? 'Error al reenviar el acceso');
+    if (json.mailEnviado) setOk('Se reenvió el mail con el link para elegir contraseña.');
+    else if (json.linkAcceso) setOk(`No se pudo enviar el mail. Pasale este link: ${json.linkAcceso}`);
+    else setError('No se pudo generar el link.');
   }
 
   async function cambiarActivo(id: string, activo: boolean) {
@@ -173,7 +192,7 @@ export default function ClientesManager({
       </form>
 
       {error && <p className="text-red-600 text-sm mt-2">{error}</p>}
-      {ok && <p className="text-green-700 text-sm mt-2 bg-green-50 p-2 rounded">{ok}</p>}
+      {ok && <p className="text-green-700 text-sm mt-2 bg-green-50 p-2 rounded break-all">{ok}</p>}
       {pendientes > 0 && (
         <p className="text-amber-800 text-sm mt-2 bg-amber-50 border border-amber-200 p-2 rounded">
           Hay {pendientes} {pendientes === 1 ? 'usuario pendiente' : 'usuarios pendientes'} de aprobación.
@@ -197,7 +216,14 @@ export default function ClientesManager({
           <tbody>
             {ordenados.map(c => (
               <tr key={c.id} className={`border-t border-slate-100 ${c.activo === false ? 'bg-amber-50' : ''}`}>
-                <td className="py-3 font-mono text-xs">{c.email}</td>
+                <td className="py-3 font-mono text-xs">
+                  {c.email}
+                  <button type="button"
+                    className="block font-sans text-[10px] text-blue-700 hover:underline mt-1"
+                    onClick={() => reenviarAcceso(c.id)}>
+                    Reenviar acceso
+                  </button>
+                </td>
                 <td>
                   <div className="font-medium">{c.profiles?.nombre ?? '—'}</div>
                   <select

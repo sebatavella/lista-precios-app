@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
+import { randomBytes } from 'crypto';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { invitarClienteSchema } from '@/lib/schemas';
+import { enviarAcceso } from '@/lib/acceso';
+
+export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
   const supabase = createClient();
@@ -29,7 +33,16 @@ export async function POST(req: Request) {
   if (!esStaff) {
     // Solo admin/supervisor pueden crear distribuidores
     data.rol = 'cliente';
-    if (prof?.rol !== 'distribuidor') {
+    if (prof?.rol === 'distribuidor') {
+      // Un distribuidor no puede dar un descuento mayor al suyo
+      const tope = Number(clienteActual?.descuento_pct ?? 0);
+      if (data.descuento_pct > tope) {
+        return NextResponse.json(
+          { error: `El descuento no puede superar el tuyo (${tope}%)` },
+          { status: 400 }
+        );
+      }
+    } else {
       // Admin de empresa: el usuario nuevo hereda descuento y vendedor de quien invita
       data.descuento_pct = clienteActual?.descuento_pct ?? 0;
       data.vendedor_id = clienteActual?.vendedor_id ?? null;
@@ -51,12 +64,12 @@ export async function POST(req: Request) {
     esAdminCliente = true; 
   }
 
-  // CREAR USUARIO DIRECTO CON CONTRASEÑA TEMPORAL
-  const passwordTemporal = 'Hydrom' + Math.floor(1000 + Math.random() * 9000);
-  
+  // Contraseña aleatoria que nadie ve: la persona elige la suya con el link del mail
+  const passwordInterna = randomBytes(24).toString('base64url');
+
   const { data: newUser, error: errCreate } = await admin.auth.admin.createUser({
     email: data.email,
-    password: passwordTemporal,
+    password: passwordInterna,
     email_confirm: true,
   });
 
@@ -77,10 +90,16 @@ export async function POST(req: Request) {
   });
   if (errCli) return NextResponse.json({ error: errCli.message }, { status: 500 });
 
-  return NextResponse.json({ 
-    ok: true, 
-    userId, 
-    passwordTemporal,
-    mensaje: `Usuario creado. La contraseña temporal es: ${passwordTemporal}. Compartila con el cliente.`
-  });
+  // Mail con el link para que la persona elija su contraseña
+  let mailEnviado = false;
+  let linkAcceso: string | null = null;
+  try {
+    const r = await enviarAcceso(admin, data.email, data.nombre);
+    mailEnviado = r.mailEnviado;
+    if (!r.mailEnviado) linkAcceso = r.link; // para pasarlo a mano si el mail falló
+  } catch (e) {
+    console.error('No se pudo generar el link de acceso', e);
+  }
+
+  return NextResponse.json({ ok: true, userId, mailEnviado, linkAcceso });
 }
