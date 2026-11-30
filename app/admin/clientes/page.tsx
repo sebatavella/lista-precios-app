@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import ClientesManager from './manager';
 
 export default async function ClientesPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   
   // 1. Traemos los clientes
   const { data: clientes } = await supabase
@@ -15,6 +15,7 @@ export default async function ClientesPage() {
     .from('vendedores')
     .select('*')
     .eq('activo', true)
+    .is('distribuidor_id', null)
     .order('nombre');
 
   // 3. Traemos los distribuidores (usuarios con rol distribuidor)
