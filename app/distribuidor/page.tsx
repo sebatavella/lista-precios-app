@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import Link from 'next/link';
 import SelectorVendedor from './SelectorVendedor';
+import { getActor, clientesGestionados } from '@/lib/authz';
 
 export default async function DistribuidorPage() {
   const supabase = await createClient();
@@ -10,11 +11,15 @@ export default async function DistribuidorPage() {
 
   if (!user) return <div className="p-4">No autenticado</div>;
 
-  // Traemos los sub-clientes de este distribuidor
-  const { data: clientes } = await admin
+  const actor = await getActor();
+  const esVendedor = actor?.rol === 'vendedor';
+
+  // Clientes de la red (distribuidor) o los que le corresponden al vendedor
+  const ids = actor ? (await clientesGestionados(actor)) ?? [] : [];
+  const { data: clientes } = ids.length === 0 ? { data: [] as any[] } : await admin
     .from('clientes')
-    .select('*, profiles(nombre, email)')
-    .eq('distribuidor_id', user.id)
+    .select('*, profiles(nombre)')
+    .in('id', ids)
     .order('created_at', { ascending: false });
 
   const { data: vendedores } = await admin
@@ -29,9 +34,9 @@ export default async function DistribuidorPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-semibold">Mis Clientes</h1>
-          <p className="text-sm text-slate-500">Gestioná los clientes de tu red.</p>
+          <p className="text-sm text-slate-500">{esVendedor ? 'Clientes que tenés asignados.' : 'Gestioná los clientes de tu red.'}</p>
         </div>
-        <Link href="/distribuidor/clientes/nuevo" className="btn-primary">+ Nuevo Cliente</Link>
+        {!esVendedor && <Link href="/distribuidor/clientes/nuevo" className="btn-primary">+ Nuevo Cliente</Link>}
       </div>
 
       <div className="card overflow-x-auto">
@@ -51,7 +56,7 @@ export default async function DistribuidorPage() {
                 <td className="py-2 font-mono text-xs">{c.email}</td>
                 <td>{c.profiles?.nombre || '—'}</td>
                 <td>{c.descuento_pct}%</td>
-                <td><SelectorVendedor clienteId={c.id} vendedorId={c.vendedor_id} vendedores={vendedores ?? []} /></td>
+                <td>{esVendedor ? '—' : <SelectorVendedor clienteId={c.id} vendedorId={c.vendedor_id} vendedores={vendedores ?? []} />}</td>
                 <td>
                   {c.activo ? <span className="text-green-600">Sí</span> : <span className="text-red-600">No</span>}
                 </td>

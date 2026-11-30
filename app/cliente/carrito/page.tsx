@@ -34,12 +34,11 @@ export default function CarritoPage() {
         setPerfil(p);
         
         if (p?.rol === 'vendedor' || p?.rol === 'distribuidor') {
-          let query = supabase.from('clientes').select('*, profiles(nombre)').eq('activo', true);
-          if (p.rol === 'distribuidor') {
-            query = query.eq('distribuidor_id', user.id);
+          const r = await fetch('/api/mis-clientes');
+          if (r.ok) {
+            const j = await r.json();
+            setClientes(j.clientes ?? []);
           }
-          const { data: cli } = await query;
-          if (cli) setClientes(cli);
         }
       }
     };

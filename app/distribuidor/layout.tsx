@@ -11,13 +11,15 @@ export default function DistribuidorLayout({ children }: { children: React.React
   const [loading, setLoading] = useState(true);
   const [logoDistribuidor, setLogoDistribuidor] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
+  const [esVendedor, setEsVendedor] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) { router.replace('/login'); return; }
       
       supabase.from('profiles').select('rol, nombre').eq('id', user.id).single().then(({ data: profile }) => {
-        if (profile?.rol !== 'distribuidor') { router.replace('/'); return; }
+        if (profile?.rol !== 'distribuidor' && profile?.rol !== 'vendedor') { router.replace('/'); return; }
+        if (profile.rol === 'vendedor') setEsVendedor(true);
         
         if (profile?.nombre) setUserName(profile.nombre);
         
@@ -54,14 +56,14 @@ export default function DistribuidorLayout({ children }: { children: React.React
           <nav className="flex gap-4 text-sm items-center">
             <Link href="/cliente/home" className="hover:text-brand">Inicio</Link>
             <Link href="/distribuidor" className="hover:text-brand">Mis Clientes</Link>
-            <Link href="/distribuidor/equipo" className="hover:text-brand">Mi Equipo</Link>
+            {!esVendedor && <Link href="/distribuidor/equipo" className="hover:text-brand">Mi Equipo</Link>}
             <Link href="/distribuidor/cotizaciones" className="hover:text-brand">Cotizaciones</Link>
-            <Link href="/distribuidor/configuracion" className="hover:text-brand">Mi Marca</Link>
+            {!esVendedor && <Link href="/distribuidor/configuracion" className="hover:text-brand">Mi Marca</Link>}
             <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
             <Link href="/perfil" className="hover:text-brand">Mi Perfil</Link>
             <Link href="/cliente/carrito" className="btn-primary px-3 py-1.5 text-sm">Carrito</Link>
             <div className="text-xs text-slate-500 border-l border-slate-200 pl-4 ml-2">
-              <b>{userName || 'Distribuidor'}</b>
+              <b>{userName || (esVendedor ? 'Vendedor' : 'Distribuidor')}</b>
             </div>
             <button onClick={handleLogout} className="text-red-500 hover:text-red-700 font-medium ml-2">Salir</button>
           </nav>

@@ -1,14 +1,16 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getActor, puedeActuarSobreCliente } from '@/lib/authz';
 import { linkWhatsApp } from '@/lib/whatsapp';
 import type { ResultadoCalculo } from '@/lib/types';
 
 export async function POST(req: Request) {
   const supabase = await createClient();
   const admin = createAdminClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });
+  const actor = await getActor();
+  if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
+  const user = actor.user;
 
   const { items, notas, tipo_documento, cliente_id } = await req.json();
   
@@ -21,10 +23,15 @@ export async function POST(req: Request) {
   // Si no, usamos el usuario logueado (cliente normal).
   const clienteFinalId = cliente_id || user.id;
 
+  // Solo puede cotizar/pedir para sí mismo o para clientes de su red o equipo
+  if (!(await puedeActuarSobreCliente(actor, clienteFinalId)))
+    return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
+
   // 1. Traer cliente, vendedor y su teléfono
-  const { data: cliente } = await supabase
+  // (vendedores!vendedor_id: hay dos relaciones entre clientes y vendedores)
+  const { data: cliente } = await admin
     .from('clientes')
-    .select('*, vendedores(telefono_whatsapp, nombre)')
+    .select('*, vendedores!vendedor_id(telefono_whatsapp, nombre)')
     .eq('id', clienteFinalId).single();
   
   if (!cliente) return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
@@ -62,7 +69,7 @@ export async function POST(req: Request) {
   for (const m of ['ARS', 'USD'] as const) {
     if (porMoneda[m].length === 0) continue;
 
-    const { data: calc, error: errCalc } = await supabase.rpc('calcular_pedido', {
+    const { data: calc, error: errCalc } = await admin.rpc('calcular_pedido', {
       p_cliente_id: clienteFinalId, p_items: porMoneda[m]
     });
     if (errCalc) return NextResponse.json({ error: errCalc.message }, { status: 400 });

@@ -64,7 +64,7 @@ export default function ClientesManager({
 
   async function refrescar() {
     const { data } = await supabase.from('clientes')
-      .select('*, profiles(nombre, rol), vendedores(nombre), distribuidor:distribuidor_id(profiles(nombre))')
+      .select('*, profiles(nombre, rol), vendedores!vendedor_id(nombre), distribuidor:distribuidor_id(profiles(nombre))')
       .order('created_at', { ascending: false });
     setClientes(data ?? []);
   }

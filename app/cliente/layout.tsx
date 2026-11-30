@@ -17,6 +17,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [esAdminCliente, setEsAdminCliente] = useState(false);
   const [esDistribuidor, setEsDistribuidor] = useState(false);
+  const [perfilRolLabel, setPerfilRolLabel] = useState('Panel Distribuidor');
   const [userName, setUserName] = useState('');
 
   useEffect(() => {
@@ -30,7 +31,8 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
       const rolesPermitidos = ['cliente', 'distribuidor', 'vendedor'];
       if (!profile || !rolesPermitidos.includes(profile.rol)) { router.replace('/'); return; }
 
-      if (profile.rol === 'distribuidor') setEsDistribuidor(true);
+      if (profile.rol === 'distribuidor' || profile.rol === 'vendedor') setEsDistribuidor(true);
+      if (profile.rol === 'vendedor') setPerfilRolLabel('Mi Panel');
       if (profile.nombre) setUserName(profile.nombre);
 
       const res = await fetch('/api/mi-perfil-cliente');
@@ -84,7 +86,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
 
               {esDistribuidor && (
                 <Link href="/distribuidor" className="btn-ghost border border-brand text-brand px-3 py-1.5 text-sm flex items-center gap-2 mr-2">
-                  <LayoutDashboard size={16} /> Panel Distribuidor
+                  <LayoutDashboard size={16} /> {perfilRolLabel}
                 </Link>
               )}
 

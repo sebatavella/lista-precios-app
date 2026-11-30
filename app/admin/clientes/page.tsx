@@ -2,12 +2,12 @@ import { createClient } from '@/lib/supabase/server';
 import ClientesManager from './manager';
 
 export default async function ClientesPage() {
-  const supabase = await createClient();
+  const supabase = createClient();
   
   // 1. Traemos los clientes
   const { data: clientes } = await supabase
     .from('clientes')
-    .select('*, profiles(nombre, rol), vendedores(nombre), distribuidor:distribuidor_id(profiles(nombre))')
+    .select('*, profiles(nombre, rol), vendedores!vendedor_id(nombre), distribuidor:distribuidor_id(profiles(nombre))')
     .order('created_at', { ascending: false });
 
   // 2. Traemos los vendedores

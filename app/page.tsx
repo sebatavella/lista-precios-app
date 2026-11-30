@@ -15,7 +15,7 @@ export default async function Home() {
     
   if (profile?.rol === 'cliente') {
     redirect('/cliente/home'); // <-- Cambiamos la redirección
-  } else if (profile?.rol === 'distribuidor') {
+  } else if (profile?.rol === 'distribuidor' || profile?.rol === 'vendedor') {
     redirect('/distribuidor');
   } else if (profile?.rol === 'admin' || profile?.rol === 'supervisor') {
     redirect('/admin/pedidos');

@@ -47,7 +47,9 @@ export async function requireStaff() {
   return actor.user;
 }
 
-type Dueno = { id: string; empresa_id: string | null; distribuidor_id: string | null };
+type Dueno = {
+  id: string; empresa_id: string | null; distribuidor_id: string | null; vendedor_id: string | null;
+};
 
 // Cliente dueño de un pedido o cotización.
 async function duenoDe(pedidoId: string): Promise<Dueno | null> {
@@ -56,20 +58,80 @@ async function duenoDe(pedidoId: string): Promise<Dueno | null> {
     .from('pedidos').select('cliente_id').eq('id', pedidoId).maybeSingle();
   if (!p) return null;
   const { data: c } = await admin
-    .from('clientes').select('id, empresa_id, distribuidor_id').eq('id', p.cliente_id).maybeSingle();
+    .from('clientes').select('id, empresa_id, distribuidor_id, vendedor_id').eq('id', p.cliente_id).maybeSingle();
   return (c as Dueno | null) ?? null;
 }
 
+// ---------------------------------------------------------------------
+// Equipo de un distribuidor: vendedores con usuario propio
+// ---------------------------------------------------------------------
+export type AlcanceVendedor = { fichaId: string; distribuidorId: string; veTodos: boolean };
+
+// Si el actor es un vendedor activo de un distribuidor, devuelve a qué distribuidor
+// pertenece y si puede ver todos sus clientes o solo los que tiene asignados.
+export async function alcanceVendedor(actor: Actor): Promise<AlcanceVendedor | null> {
+  if (actor.rol !== 'vendedor' || !actor.activo) return null;
+  const admin = createAdminClient();
+  const { data: v } = await admin
+    .from('vendedores')
+    .select('id, distribuidor_id, ve_todos_clientes, activo')
+    .eq('perfil_id', actor.user.id)
+    .maybeSingle();
+  if (!v || !v.activo || !v.distribuidor_id) return null;
+  return { fichaId: v.id, distribuidorId: v.distribuidor_id, veTodos: v.ve_todos_clientes === true };
+}
+
+// ¿Este cliente le corresponde gestionar al distribuidor / vendedor?
+function clienteEnAlcance(
+  actor: Actor, alc: AlcanceVendedor | null, c: Pick<Dueno, 'distribuidor_id' | 'vendedor_id'>
+) {
+  if (actor.rol === 'distribuidor') return !!c.distribuidor_id && c.distribuidor_id === actor.user.id;
+  if (alc) return c.distribuidor_id === alc.distribuidorId && (alc.veTodos || c.vendedor_id === alc.fichaId);
+  return false;
+}
+
+// Ids de los clientes que el actor gestiona (distribuidor o vendedor).
+// null = todos (admin/supervisor).
+export async function clientesGestionados(actor: Actor): Promise<string[] | null> {
+  if (esStaff(actor)) return null;
+  if (!actor.activo) return [];
+  const admin = createAdminClient();
+
+  if (actor.rol === 'distribuidor') {
+    const { data } = await admin.from('clientes').select('id').eq('distribuidor_id', actor.user.id);
+    return (data ?? []).map(c => c.id);
+  }
+
+  const alc = await alcanceVendedor(actor);
+  if (alc) {
+    let q = admin.from('clientes').select('id').eq('distribuidor_id', alc.distribuidorId);
+    if (!alc.veTodos) q = q.eq('vendedor_id', alc.fichaId);
+    const { data } = await q;
+    return (data ?? []).map(c => c.id);
+  }
+  return [];
+}
+
+// Puede crear cotizaciones / pedidos a nombre de este cliente.
+export async function puedeActuarSobreCliente(actor: Actor, clienteId: string) {
+  if (esStaff(actor)) return true;
+  if (!actor.activo) return false;
+  if (clienteId === actor.user.id) return true;
+  const ids = await clientesGestionados(actor);
+  return !!ids && ids.includes(clienteId);
+}
+
 // Puede ver u operar un pedido: admin/supervisor, el cliente dueño,
-// alguien de su misma empresa, o su distribuidor.
+// alguien de su misma empresa, su distribuidor, o un vendedor de ese distribuidor
+// (si el cliente le corresponde).
 export async function puedeAccederAlPedido(actor: Actor, pedidoId: string) {
   if (esStaff(actor)) return true;
   if (!actor.activo) return false;
   const dueno = await duenoDe(pedidoId);
   if (!dueno) return false;
   if (dueno.id === actor.user.id) return true;
-  if (dueno.distribuidor_id && dueno.distribuidor_id === actor.user.id) return true;
   if (actor.empresaId && dueno.empresa_id === actor.empresaId) return true;
+  if (clienteEnAlcance(actor, await alcanceVendedor(actor), dueno)) return true;
   return false;
 }
 
@@ -80,14 +142,14 @@ export async function requireAccesoPedido(pedidoId: string) {
   return actor;
 }
 
-// Acciones del distribuidor sobre las cotizaciones de sus clientes:
-// solo admin/supervisor o el distribuidor asignado a ese cliente.
+// Acciones sobre las cotizaciones de los clientes de un distribuidor:
+// admin/supervisor, el distribuidor, o un vendedor de su equipo (según su alcance).
 export async function requireDistribuidorDelPedido(pedidoId: string) {
   const actor = await getActor();
   if (!actor) throw new Error('No autenticado');
   if (esStaff(actor)) return actor;
   const dueno = await duenoDe(pedidoId);
-  if (!actor.activo || !dueno || dueno.distribuidor_id !== actor.user.id) {
+  if (!actor.activo || !dueno || !clienteEnAlcance(actor, await alcanceVendedor(actor), dueno)) {
     throw new Error('Documento no encontrado');
   }
   return actor;
