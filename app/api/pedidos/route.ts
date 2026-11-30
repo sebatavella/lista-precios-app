@@ -106,11 +106,21 @@ export async function POST(req: Request) {
     if (errItems) return NextResponse.json({ error: errItems.message }, { status: 500 });
 
     // Generar PDF
-    const pdfRes = await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/pedidos/${pedido.id}/pdf`);
+    // Se llama a la ruta del PDF reenviando la sesión del usuario (si no, la ruta lo rechaza)
     let pdfUrl = '';
-    if (pdfRes.ok) {
-      const pdfJson = await pdfRes.json();
-      pdfUrl = pdfJson.url;
+    try {
+      const origen = new URL(req.url).origin;
+      const pdfRes = await fetch(`${origen}/api/pedidos/${pedido.id}/pdf`, {
+        headers: { cookie: req.headers.get('cookie') ?? '' },
+      });
+      if (pdfRes.ok) {
+        const pdfJson = await pdfRes.json();
+        pdfUrl = pdfJson.url ?? '';
+      } else {
+        console.error('PDF pedido', pedido.id, pdfRes.status, await pdfRes.text());
+      }
+    } catch (e) {
+      console.error('Error generando PDF del pedido', pedido.id, e);
     }
 
     if (esCotizacion) {
