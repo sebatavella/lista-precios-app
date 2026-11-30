@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import BotonVolver from '../components/BotonVolver';
 
 export default async function CatalogosPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   
   const { data: catalogos } = await supabase
     .from('catalogos_tecnicos')

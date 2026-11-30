@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import CatalogosManager from './manager';
 
 export default async function CatalogosPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   
   const [{ data: camisas }, { data: vastagos }, { data: motores }] = await Promise.all([
     supabase.from('camisas').select('*').order('diametro_pulgadas'),

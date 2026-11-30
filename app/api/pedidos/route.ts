@@ -5,7 +5,7 @@ import { linkWhatsApp } from '@/lib/whatsapp';
 import type { ResultadoCalculo } from '@/lib/types';
 
 export async function POST(req: Request) {
-  const supabase = createClient();
+  const supabase = await createClient();
   const admin = createAdminClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });

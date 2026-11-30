@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import VendedoresManager from './manager';
 
 export default async function VendedoresPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   const { data: vendedores } = await supabase
     .from('vendedores')
     .select('*')

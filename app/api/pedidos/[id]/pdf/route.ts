@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getActor, puedeAccederAlPedido } from '@/lib/authz';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -18,8 +19,17 @@ async function urlToBase64(url: string): Promise<string | null> {
 
 export async function GET(
   req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
+
+  // Solo admin/supervisor, el cliente dueño, su empresa o su distribuidor
+  const actor = await getActor();
+  if (!actor) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+  if (!(await puedeAccederAlPedido(actor, id))) {
+    return NextResponse.json({ error: 'Documento no encontrado' }, { status: 404 });
+  }
+
   const admin = createAdminClient();
 
   // 1. Traer pedido, cliente y distribuidor (si tiene)
@@ -31,7 +41,7 @@ export async function GET(
       vendedores(nombre),
       pedido_items(*)
     `)
-    .eq('id', params.id)
+    .eq('id', id)
     .single();
 
   if (error || !pedido) {
@@ -166,7 +176,12 @@ export async function GET(
 
   if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 });
 
-  const { data: urlData } = admin.storage.from('pedidos-pdf').getPublicUrl(fileName);
+  // Enlace temporal (10 minutos) en lugar de una URL pública permanente
+  const { data: urlData, error: urlError } = await admin.storage
+    .from('pedidos-pdf').createSignedUrl(fileName, 600);
+  if (urlError || !urlData) {
+    return NextResponse.json({ error: urlError?.message ?? 'No se pudo generar el enlace' }, { status: 500 });
+  }
 
-  return NextResponse.json({ url: urlData.publicUrl });
+  return NextResponse.json({ url: urlData.signedUrl });
 }

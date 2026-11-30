@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import CatalogosManager from './manager';
 
 export default async function AdminCatalogosPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   
   const [{ data: catalogos }, { data: categorias }] = await Promise.all([
     supabase.from('catalogos_tecnicos').select('*, categorias(nombre)').order('created_at', { ascending: false }),

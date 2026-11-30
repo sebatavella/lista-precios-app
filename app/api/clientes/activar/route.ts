@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 
 // Activa o desactiva a un cliente. Si pasa de pendiente a activo, le avisa por mail.
 export async function POST(req: Request) {
-  const supabase = createClient();
+  const supabase = await createClient();
   const admin = createAdminClient();
 
   const { data: { user } } = await supabase.auth.getUser();

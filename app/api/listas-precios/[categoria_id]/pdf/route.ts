@@ -6,16 +6,17 @@ import autoTable from 'jspdf-autotable';
 
 export async function GET(
   req: Request,
-  { params }: { params: { categoria_id: string } }
+  { params }: { params: Promise<{ categoria_id: string }> }
 ) {
-  const supabase = createClient();
+  const { categoria_id } = await params;
+  const supabase = await createClient();
   const admin = createAdminClient(); // Cliente admin para saltear RLS
   
   // 1. Obtener la categoría y sus datos
   const { data: cat } = await supabase
     .from('categorias')
     .select('nombre, parent_id')
-    .eq('id', params.categoria_id)
+    .eq('id', categoria_id)
     .single();
 
   if (!cat) return NextResponse.json({ error: 'Categoría no encontrada' }, { status: 404 });
@@ -41,9 +42,9 @@ export async function GET(
   const { data: subcats } = await supabase
     .from('categorias')
     .select('id')
-    .eq('parent_id', params.categoria_id);
+    .eq('parent_id', categoria_id);
 
-  const idsCategorias = [params.categoria_id];
+  const idsCategorias = [categoria_id];
   if (subcats) {
     subcats.forEach(s => idsCategorias.push(s.id));
   }

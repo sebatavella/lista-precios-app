@@ -4,7 +4,7 @@ import MiEquipoManager from './manager';
 import { redirect } from 'next/navigation';
 
 export default async function MiEquipoPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   const admin = createAdminClient();
   
   // 1. Verificar que haya un usuario logueado

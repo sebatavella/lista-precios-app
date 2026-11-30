@@ -1,9 +1,11 @@
 'use server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { requireStaff } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 export async function convertirEnPedido(cotizacionId: string, itemsSeleccionados: string[]) {
+  await requireStaff();
   const admin = createAdminClient();
 
   // 1. Traemos la cotización original y sus ítems

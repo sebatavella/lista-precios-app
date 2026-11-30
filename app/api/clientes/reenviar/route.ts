@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 
 // Reenvía el mail con el link para elegir (o cambiar) la contraseña.
 export async function POST(req: Request) {
-  const supabase = createClient();
+  const supabase = await createClient();
   const admin = createAdminClient();
 
   const { data: { user } } = await supabase.auth.getUser();

@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import * as XLSX from 'xlsx';
 
 export async function GET() {
-  const supabase = createClient();
+  const supabase = await createClient();
   const admin = createAdminClient();
   
   const { data: { user } } = await supabase.auth.getUser();

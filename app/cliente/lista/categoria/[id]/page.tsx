@@ -7,16 +7,18 @@ export default async function CategoriaPage({
   params,
   searchParams 
 }: { 
-  params: { id: string };
-  searchParams: { moneda?: string };
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ moneda?: string }>;
 }) {
-  const supabase = createClient();
-  const moneda = searchParams.moneda || '';
+  const { id } = await params;
+  const sp = await searchParams;
+  const supabase = await createClient();
+  const moneda = sp.moneda || '';
   
   const { data: cat } = await supabase
     .from('categorias')
     .select('*')
-    .eq('id', params.id)
+    .eq('id', id)
     .single();
   
   if (!cat) return notFound();

@@ -3,13 +3,14 @@ import { formatMoney } from '@/lib/utils';
 import { notFound } from 'next/navigation';
 import ItemsSelector from './ItemsSelector';
 
-export default async function AdminCotizacionDetallePage({ params }: { params: { id: string } }) {
-  const supabase = createClient();
+export default async function AdminCotizacionDetallePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const supabase = await createClient();
   
   const { data: cotizacion } = await supabase
     .from('pedidos')
     .select(`*, clientes(email, telefono, profiles(nombre)), pedido_items(*), vendedores(nombre)`)
-    .eq('id', params.id)
+    .eq('id', id)
     .eq('tipo_documento', 'cotizacion')
     .single();
 

@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 
 export default async function VersionesPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   
   // Traemos el historial de versiones ordenado por fecha descendente
   const { data: versiones } = await supabase

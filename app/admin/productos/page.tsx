@@ -6,10 +6,11 @@ import EditarProducto from './EditarProducto';
 
 export default async function AdminProductosPage({
   searchParams
-}: { searchParams: { q?: string; page?: string } }) {
-  const supabase = createClient();
-  const q = searchParams.q?.trim() ?? '';
-  const page = Number(searchParams.page ?? '1');
+}: { searchParams: Promise<{ q?: string; page?: string }> }) {
+  const supabase = await createClient();
+  const sp = await searchParams;
+  const q = sp.q?.trim() ?? '';
+  const page = Number(sp.page ?? '1');
   const pageSize = 50;
 
   // 1. Buscar el total de productos (para paginar)

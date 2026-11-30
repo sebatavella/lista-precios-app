@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { generarPedidoDesdeCotizacion, marcarCumplido } from './actions'; // <-- IMPORT ARRIBA
 
 export default async function DistribuidorCotizacionesPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   const admin = createAdminClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return <div>No auth</div>;

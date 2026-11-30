@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import ReglasManager from './manager';
 
 export default async function ReglasPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   
   const { data: categorias } = await supabase
     .from('categorias')

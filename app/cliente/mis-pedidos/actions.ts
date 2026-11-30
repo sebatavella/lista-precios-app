@@ -1,5 +1,6 @@
 'use server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { requireAccesoPedido } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 
 // Función auxiliar para notificar al distribuidor
@@ -27,6 +28,7 @@ async function notificarDistribuidor(cotizacionId: string, mensaje: string) {
 }
 
 export async function confirmarCotizacion(cotizacionId: string) {
+  await requireAccesoPedido(cotizacionId);
   const admin = createAdminClient();
   
   // 1. Traemos la cotización para verificar
@@ -61,6 +63,7 @@ export async function confirmarCotizacion(cotizacionId: string) {
 }
 
 export async function confirmarCotizacionParcial(cotizacionId: string, itemsSeleccionados: string[]) {
+  await requireAccesoPedido(cotizacionId);
   const admin = createAdminClient();
 
   // 1. Traemos la cotización y sus items

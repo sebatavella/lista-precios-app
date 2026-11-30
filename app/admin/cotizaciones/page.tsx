@@ -4,7 +4,7 @@ import { formatMoney } from '@/lib/utils';
 import Link from 'next/link';
 
 export default async function AdminCotizacionesPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   const admin = createAdminClient();
   
   // 1. Ejecutamos la limpieza de caducadas

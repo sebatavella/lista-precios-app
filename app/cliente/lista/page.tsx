@@ -5,9 +5,10 @@ import BotonVolver from '../components/BotonVolver';
 
 export default async function ListaHomePage({
   searchParams
-}: { searchParams: { q?: string } }) {
-  const supabase = createClient();
-  const q = searchParams.q?.trim() ?? '';
+}: { searchParams: Promise<{ q?: string }> }) {
+  const supabase = await createClient();
+  const sp = await searchParams;
+  const q = sp.q?.trim() ?? '';
 
   const { data: categorias } = await supabase
     .from('categorias')

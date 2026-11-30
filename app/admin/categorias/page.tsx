@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import CategoriasManager, { type Cat } from './manager';
 
 export default async function CategoriasPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   const { data } = await supabase
     .from('categorias')
     .select('id, nombre, parent_id, orden, imagen_url, color')

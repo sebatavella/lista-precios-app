@@ -1,8 +1,10 @@
 'use server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { requireDistribuidorDelPedido } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 
 export async function generarPedidoDesdeCotizacion(cotizacionId: string) {
+  await requireDistribuidorDelPedido(cotizacionId);
   const admin = createAdminClient();
 
   // 1. Traemos la cotización y sus items
@@ -56,6 +58,7 @@ export async function generarPedidoDesdeCotizacion(cotizacionId: string) {
 }
 
 export async function marcarCumplido(cotizacionId: string) {
+  await requireDistribuidorDelPedido(cotizacionId);
   const admin = createAdminClient();
   await admin.from('pedidos').update({ estado: 'cumplido' }).eq('id', cotizacionId);
   revalidatePath('/distribuidor/cotizaciones');

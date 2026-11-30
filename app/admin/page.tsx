@@ -29,7 +29,7 @@ function Tarjeta({ titulo, valor, href, alerta }: {
 }
 
 export default async function AdminHome() {
-  const supabase = createClient();
+  const supabase = await createClient();
 
   const [pedidosPend, usuariosPend, cotizAbiertas, sinPrecio, version, ultimosRes] = await Promise.all([
     supabase.from('pedidos').select('*', { count: 'exact', head: true })

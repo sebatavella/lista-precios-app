@@ -5,14 +5,15 @@ import Link from 'next/link';
 
 export default async function AdminPedidosPage({
   searchParams
-}: { searchParams: { estado?: string; q?: string; desde?: string; hasta?: string } }) {
-  const supabase = createClient();
+}: { searchParams: Promise<{ estado?: string; q?: string; desde?: string; hasta?: string }> }) {
+  const supabase = await createClient();
   const admin = createAdminClient();
   
-  const estadoFiltro = searchParams.estado || 'pendiente';
-  const q = searchParams.q || '';
-  const desde = searchParams.desde || '';
-  const hasta = searchParams.hasta || '';
+  const sp = await searchParams;
+  const estadoFiltro = sp.estado || 'pendiente';
+  const q = sp.q || '';
+  const desde = sp.desde || '';
+  const hasta = sp.hasta || '';
 
   // 1. Obtenemos los IDs de los clientes directos (sin distribuidor)
   const { data: clientesDirectos } = await admin

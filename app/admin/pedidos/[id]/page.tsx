@@ -3,14 +3,15 @@ import { formatMoney } from '@/lib/utils';
 import { notFound } from 'next/navigation';
 import { actualizarEstadoPedido } from './actions';
 
-export default async function AdminPedidoDetallePage({ params }: { params: { id: string } }) {
-  const supabase = createClient();
+export default async function AdminPedidoDetallePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const supabase = await createClient();
 
   // 1. Consulta directa sin joins complejos que puedan fallar
   const { data: pedido, error } = await supabase
     .from('pedidos')
     .select('*')
-    .eq('id', params.id)
+    .eq('id', id)
     .single();
 
   if (error || !pedido) {

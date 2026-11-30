@@ -4,10 +4,11 @@ import Link from 'next/link';
 
 export default async function BuscarPage({
   searchParams
-}: { searchParams: { q?: string; moneda?: string } }) {
-  const supabase = createClient();
-  const q = searchParams.q?.trim() ?? '';
-  const moneda = searchParams.moneda || '';
+}: { searchParams: Promise<{ q?: string; moneda?: string }> }) {
+  const supabase = await createClient();
+  const sp = await searchParams;
+  const q = sp.q?.trim() ?? '';
+  const moneda = sp.moneda || '';
 
   if (!q) return <p className="text-center py-10 text-slate-500">Ingresá un término de búsqueda.</p>;
 

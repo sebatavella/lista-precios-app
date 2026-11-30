@@ -7,7 +7,7 @@ import { calcularSiguienteVersion } from '@/lib/utils';
 
 export async function POST(req: Request) {
   // 1. Verificamos quién es el usuario con el cliente normal
-  const supabaseUser = createClient();
+  const supabaseUser = await createClient();
   const { data: { user } } = await supabaseUser.auth.getUser();
   
   if (!user) {
