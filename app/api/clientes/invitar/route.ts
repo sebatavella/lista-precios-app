@@ -56,6 +56,8 @@ export async function POST(req: Request) {
 
   if (prof?.rol === 'distribuidor') {
     distribuidorId = user.id;
+    // El cliente que invita un distribuidor hereda el vendedor asignado a ese distribuidor
+    if (!data.vendedor_id) data.vendedor_id = clienteActual?.vendedor_id ?? null;
   } else if (clienteActual?.es_admin_cliente) {
     empresaId = clienteActual.empresa_id;
     distribuidorId = null;

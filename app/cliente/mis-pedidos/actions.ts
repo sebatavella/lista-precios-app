@@ -27,6 +27,13 @@ async function notificarDistribuidor(cotizacionId: string, mensaje: string) {
   }
 }
 
+// Supabase devuelve la relación como objeto o como lista según el caso
+function nombreDe(cli: any): string | undefined {
+  const c = Array.isArray(cli) ? cli[0] : cli;
+  const p = Array.isArray(c?.profiles) ? c.profiles[0] : c?.profiles;
+  return p?.nombre;
+}
+
 export async function confirmarCotizacion(cotizacionId: string) {
   await requireAccesoPedido(cotizacionId);
   const admin = createAdminClient();
@@ -55,7 +62,7 @@ export async function confirmarCotizacion(cotizacionId: string) {
   }).eq('id', cotizacionId);
 
   // 3. Notificar al distribuidor
-  const mensaje = `Hola, tu cliente ${cotizacion.clientes?.[0]?.profiles?.[0]?.nombre || 'el cliente'} confirmó la cotización #${cotizacion.numero}. Ingresá al panel para generar el pedido.`;
+  const mensaje = `Hola, tu cliente ${nombreDe(cotizacion.clientes) || 'el cliente'} confirmó la cotización #${cotizacion.numero}. Ingresá al panel para generar el pedido.`;
   await notificarDistribuidor(cotizacionId, mensaje);
   
   revalidatePath('/cliente/mis-pedidos');
@@ -110,7 +117,7 @@ export async function confirmarCotizacionParcial(cotizacionId: string, itemsSele
   }
 
   // 6. Notificar al distribuidor
-  const mensaje = `Hola, tu cliente ${cotizacion.clientes?.[0]?.profiles?.[0]?.nombre || 'el cliente'} confirmó parcialmente la cotización #${cotizacion.numero}. Ingresá al panel para generar el pedido.`;
+  const mensaje = `Hola, tu cliente ${nombreDe(cotizacion.clientes) || 'el cliente'} confirmó parcialmente la cotización #${cotizacion.numero}. Ingresá al panel para generar el pedido.`;
   await notificarDistribuidor(cotizacionId, mensaje);
 
   revalidatePath('/cliente/mis-pedidos');

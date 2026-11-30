@@ -11,9 +11,31 @@ async function urlToBase64(url: string): Promise<string | null> {
     if (!res.ok) return null;
     const arrayBuffer = await res.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-    return `data:image/png;base64,${buffer.toString('base64')}`;
+    const tipo = (res.headers.get('content-type') || 'image/png').split(';')[0];
+    return `data:${tipo};base64,${buffer.toString('base64')}`;
   } catch (e) {
     return null;
+  }
+}
+
+// Supabase devuelve la relación como objeto o como lista según el caso
+function uno<T = any>(x: any): T | undefined {
+  return Array.isArray(x) ? x[0] : x;
+}
+
+// Dibuja un logo respetando su proporción, dentro de una caja máxima.
+// alineado: 'izq' parte de x; 'der' termina en x.
+function dibujarLogo(doc: jsPDF, data: string, x: number, y: number, maxW: number, maxH: number, alineado: 'izq' | 'der') {
+  try {
+    const props = doc.getImageProperties(data);
+    const escala = Math.min(maxW / props.width, maxH / props.height);
+    const w = props.width * escala;
+    const h = props.height * escala;
+    const px = alineado === 'der' ? x - w : x;
+    doc.addImage(data, props.fileType, px, y, w, h);
+    return true;
+  } catch (e) {
+    return false;
   }
 }
 
@@ -64,29 +86,27 @@ export async function GET(
   // 3. Generar el PDF
   const doc = new jsPDF();
   
-  // Logo Hydrom (Base64)
-  // (Asegurate de tener el logo en base64 o usar una URL pública accesible)
-  const hydromLogoBase64 = await urlToBase64(`${process.env.NEXT_PUBLIC_APP_URL}/logo-hydrom.png`);
-  if (hydromLogoBase64) {
-    doc.addImage(hydromLogoBase64, 'PNG', 14, 10, 30, 15);
-  } else {
+  // Logo Hydrom: se pide al mismo sitio desde donde se está ejecutando
+  const origen = new URL(req.url).origin;
+  const hydromLogoBase64 =
+    (await urlToBase64(`${origen}/logo-hydrom.png`)) ??
+    (process.env.NEXT_PUBLIC_APP_URL ? await urlToBase64(`${process.env.NEXT_PUBLIC_APP_URL}/logo-hydrom.png`) : null);
+  const logoOk = hydromLogoBase64 ? dibujarLogo(doc, hydromLogoBase64, 14, 8, 55, 22, 'izq') : false;
+  if (!logoOk) {
     doc.setFontSize(20);
     doc.setTextColor(30, 64, 175);
     doc.text('HYDROM', 14, 20);
+    doc.setFontSize(10);
+    doc.setTextColor(100);
+    doc.text('Oleodinámica S.R.L.', 14, 26);
   }
 
-  // Logo Distribuidor (si tiene)
+  // Logo Distribuidor (si tiene), a la derecha y sin deformarlo
   if (distribuidor?.logo_url) {
     const distLogoBase64 = await urlToBase64(distribuidor.logo_url);
-    if (distLogoBase64) {
-      doc.addImage(distLogoBase64, 'PNG', 130, 10, 30, 15);
-    }
+    if (distLogoBase64) dibujarLogo(doc, distLogoBase64, 196, 8, 55, 22, 'der');
   }
 
-  doc.setFontSize(10);
-  doc.setTextColor(100);
-  doc.text('Oleodinámica S.R.L.', 14, 26);
-  
   doc.setFontSize(14);
   doc.setTextColor(0);
   doc.text(esCotizacion ? 'COTIZACIÓN' : 'PEDIDO', 14, 36);
@@ -108,9 +128,9 @@ export async function GET(
   doc.text('Datos del Cliente', 14, 70 + offsetY);
   doc.setFontSize(10);
   doc.setTextColor(100);
-  doc.text(`Nombre: ${pedido.clientes?.profiles?.[0]?.nombre || '—'}`, 14, 76 + offsetY);
+  doc.text(`Nombre: ${uno(pedido.clientes?.profiles)?.nombre || '—'}`, 14, 76 + offsetY);
   doc.text(`Email: ${pedido.clientes?.email || '—'}`, 14, 82 + offsetY);
-  doc.text(`Vendedor: ${pedido.vendedores?.nombre || '—'}`, 14, 88 + offsetY);
+  if (uno(pedido.vendedores)?.nombre) doc.text(`Vendedor: ${uno(pedido.vendedores).nombre}`, 14, 88 + offsetY);
 
   // Datos del Distribuidor (si aplica)
   if (distribuidor) {
@@ -119,7 +139,7 @@ export async function GET(
     doc.text('Datos del Distribuidor', 120, 70 + offsetY);
     doc.setFontSize(10);
     doc.setTextColor(100);
-    doc.text(`Nombre: ${distribuidor.profiles?.[0]?.nombre || '—'}`, 120, 76 + offsetY);
+    doc.text(`Nombre: ${uno(distribuidor.profiles)?.nombre || '—'}`, 120, 76 + offsetY);
     doc.text(`Email: ${distribuidor.email || '—'}`, 120, 82 + offsetY);
     doc.text(`Teléfono: ${distribuidor.telefono || '—'}`, 120, 88 + offsetY);
   }
