@@ -54,6 +54,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
           <nav className="flex gap-4 text-sm items-center">
             <Link href="/cliente/home" className="hover:text-brand">Inicio</Link>
             <Link href="/distribuidor" className="hover:text-brand">Mis Clientes</Link>
+            <Link href="/distribuidor/equipo" className="hover:text-brand">Mi Equipo</Link>
             <Link href="/distribuidor/cotizaciones" className="hover:text-brand">Cotizaciones</Link>
             <Link href="/distribuidor/configuracion" className="hover:text-brand">Mi Marca</Link>
             <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>

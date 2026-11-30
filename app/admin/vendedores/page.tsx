@@ -6,6 +6,7 @@ export default async function VendedoresPage() {
   const { data: vendedores } = await supabase
     .from('vendedores')
     .select('*')
+    .is('distribuidor_id', null)
     .order('nombre');
 
   return (

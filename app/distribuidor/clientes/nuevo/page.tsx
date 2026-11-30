@@ -1,10 +1,23 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 
 export default function NuevoClienteDistribuidor() {
   const router = useRouter();
-  const [form, setForm] = useState({ email: '', nombre: '', descuento_pct: 0 });
+  const supabase = createClient();
+  const [vendedores, setVendedores] = useState<{ id: string; nombre: string }[]>([]);
+  const [form, setForm] = useState({ email: '', nombre: '', descuento_pct: 0, vendedor_id: '' });
+
+  useEffect(() => {
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase.from('vendedores').select('id, nombre')
+        .eq('distribuidor_id', user.id).eq('activo', true).order('nombre');
+      setVendedores(data ?? []);
+    })();
+  }, []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,7 +28,7 @@ export default function NuevoClienteDistribuidor() {
     const res = await fetch('/api/clientes/invitar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...form, rol: 'cliente' })
+      body: JSON.stringify({ ...form, vendedor_id: form.vendedor_id || null, rol: 'cliente' })
     });
 
     const json = await res.json();
@@ -23,8 +36,12 @@ export default function NuevoClienteDistribuidor() {
     
     if (!res.ok) return setError(json.error);
     
-    // Mostrar la contraseña temporal y redirigir
-    alert(`¡Cliente creado! La contraseña temporal es: ${json.passwordTemporal}. Compartila con el cliente.`);
+    // La persona elige su contraseña con el link que le llega por mail
+    if (json.mailEnviado) {
+      alert('¡Cliente creado! Le enviamos un mail para que elija su contraseña.');
+    } else {
+      alert(`Cliente creado, pero no se pudo enviar el mail. Pasale este link para que elija su contraseña:\n\n${json.linkAcceso ?? ''}`);
+    }
     router.push('/distribuidor');
   }
 
@@ -44,7 +61,15 @@ export default function NuevoClienteDistribuidor() {
           <label className="text-sm font-medium">Descuento (%)</label>
           <input type="number" required min="0" max="100" className="input" value={form.descuento_pct} onChange={e => setForm({ ...form, descuento_pct: Number(e.target.value) })} />
         </div>
-        
+        <div>
+          <label className="text-sm font-medium">Vendedor asignado</label>
+          <select className="input" value={form.vendedor_id} onChange={e => setForm({ ...form, vendedor_id: e.target.value })}>
+            <option value="">Sin asignar</option>
+            {vendedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
+          {vendedores.length === 0 && <p className="text-xs text-slate-400 mt-1">Todavía no cargaste vendedores. Podés hacerlo en "Mi Equipo".</p>}
+        </div>
+
         {error && <p className="text-red-600 text-sm">{error}</p>}
         
         <div className="flex justify-end gap-2">

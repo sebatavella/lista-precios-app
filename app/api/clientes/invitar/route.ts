@@ -56,8 +56,15 @@ export async function POST(req: Request) {
 
   if (prof?.rol === 'distribuidor') {
     distribuidorId = user.id;
-    // El cliente que invita un distribuidor hereda el vendedor asignado a ese distribuidor
-    if (!data.vendedor_id) data.vendedor_id = clienteActual?.vendedor_id ?? null;
+    if (data.vendedor_id) {
+      // Solo puede asignar vendedores propios
+      const { data: v } = await admin.from('vendedores').select('id')
+        .eq('id', data.vendedor_id).eq('distribuidor_id', user.id).maybeSingle();
+      if (!v) return NextResponse.json({ error: 'Ese vendedor no es tuyo' }, { status: 403 });
+    } else {
+      // Sin elección: hereda el vendedor asignado a este distribuidor (si tiene)
+      data.vendedor_id = clienteActual?.vendedor_id ?? null;
+    }
   } else if (clienteActual?.es_admin_cliente) {
     empresaId = clienteActual.empresa_id;
     distribuidorId = null;

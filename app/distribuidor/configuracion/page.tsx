@@ -6,6 +6,8 @@ export default function ConfiguracionDistribuidor() {
   const supabase = createClient();
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [color, setColor] = useState('#1e40af');
+  const [telefono, setTelefono] = useState('');
+  const [guardandoTel, setGuardandoTel] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [ok, setOk] = useState<string | null>(null);
@@ -15,13 +17,14 @@ export default function ConfiguracionDistribuidor() {
     if (user) {
       const { data } = await supabase
         .from('clientes')
-        .select('logo_url, color_primario')
+        .select('logo_url, color_primario, telefono')
         .eq('id', user.id)
         .single();
       
       if (data) {
         setLogoUrl(data.logo_url);
         setColor(data.color_primario || '#1e40af');
+        setTelefono(data.telefono || '');
       }
     }
   }
@@ -73,10 +76,24 @@ export default function ConfiguracionDistribuidor() {
     setGuardando(false);
   }
 
+  async function guardarTelefono() {
+    setGuardandoTel(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { error } = await supabase
+        .from('clientes')
+        .update({ telefono: telefono.trim() || null })
+        .eq('id', user.id);
+      if (error) alert('Error al guardar: ' + error.message);
+      else { setOk('Teléfono guardado correctamente'); setTimeout(() => setOk(null), 3000); }
+    }
+    setGuardandoTel(false);
+  }
+
   return (
     <div className="max-w-lg mx-auto space-y-6">
       <h1 className="text-2xl font-semibold">Configuración de Marca</h1>
-      <p className="text-sm text-slate-500">Personalizá el catálogo que ven tus clientes.</p>
+      <p className="text-sm text-slate-500">Personalizá tu marca y tus datos de contacto.</p>
 
       {ok && <div className="bg-green-50 text-green-700 p-3 rounded text-sm">{ok}</div>}
 
@@ -88,6 +105,16 @@ export default function ConfiguracionDistribuidor() {
             <input type="file" accept="image/*" onChange={handleFile} className="input" disabled={subiendo} />
           </div>
           {subiendo && <p className="text-xs text-brand mt-1">Subiendo imagen...</p>}
+        </div>
+
+        <div>
+          <label className="text-sm font-medium">Teléfono (aparece en tus cotizaciones y pedidos)</label>
+          <div className="flex gap-2 mt-2">
+            <input type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="Ej: 351 1234567" className="input flex-1" />
+            <button onClick={guardarTelefono} disabled={guardandoTel} className="btn-primary">
+              {guardandoTel ? '...' : 'Guardar Teléfono'}
+            </button>
+          </div>
         </div>
 
         <div>
