@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
-import { getActor, esStaff } from '@/lib/authz';
+import { getActor, esAdmin as esAdminRol } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { enviarAcceso } from '@/lib/acceso';
 
@@ -12,7 +12,8 @@ export const runtime = 'nodejs';
 export async function POST(req: Request) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
-  const esAdmin = esStaff(actor);
+  // Los vendedores de Hydrom los gestiona solo el admin (el supervisor no)
+  const esAdmin = esAdminRol(actor);
   if (!esAdmin && (actor.rol !== 'distribuidor' || !actor.activo))
     return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { paginaSoloAdmin } from '@/lib/authz';
 import { formatMoney } from '@/lib/utils';
 import Link from 'next/link';
 import SubirFoto from './SubirFoto';
@@ -7,6 +8,7 @@ import EditarProducto from './EditarProducto';
 export default async function AdminProductosPage({
   searchParams
 }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+  await paginaSoloAdmin();
   const supabase = await createClient();
   const sp = await searchParams;
   // Se quitan , ( ) % porque rompen el filtro de búsqueda de Supabase

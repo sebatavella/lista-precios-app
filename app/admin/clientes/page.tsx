@@ -1,8 +1,11 @@
 import { createClient } from '@/lib/supabase/server';
 import ClientesManager from './manager';
+import { getActor, esAdmin } from '@/lib/authz';
 
 export default async function ClientesPage() {
   const supabase = await createClient();
+  const actor = await getActor();
+  const soyAdmin = !!actor && esAdmin(actor);
   
   // 1. Traemos los clientes
   const { data: clientes } = await supabase
@@ -33,6 +36,7 @@ export default async function ClientesPage() {
         clientesIniciales={clientes ?? []} 
         vendedores={vendedores ?? []} 
         distribuidores={distribuidores}
+        esAdmin={soyAdmin}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import type { User } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { redirect } from 'next/navigation';
 
 // Las server actions y las rutas /api son endpoints públicos: cualquiera con sesión
 // (o sin ella) puede invocarlos. Estas funciones cortan la ejecución si quien llama
@@ -37,6 +38,18 @@ export async function getActor(): Promise<Actor | null> {
 
 export function esStaff(actor: Actor) {
   return !!actor.rol && STAFF.includes(actor.rol);
+}
+
+// Solo admin (el supervisor no entra).
+export function esAdmin(actor: Actor) {
+  return actor.rol === 'admin';
+}
+
+// Para pantallas del panel que son solo del admin: al supervisor lo manda al inicio del panel.
+export async function paginaSoloAdmin() {
+  const actor = await getActor();
+  if (!actor || !esAdmin(actor)) redirect('/admin');
+  return actor;
 }
 
 // Solo admin o supervisor.

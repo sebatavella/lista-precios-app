@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const admin = createAdminClient();
   
   const { data: prof } = await admin.from('profiles').select('rol').eq('id', user.id).single();
-  if (!prof || !['admin', 'supervisor'].includes(prof.rol)) {
+  if (!prof || !prof.rol === 'admin') {
     return NextResponse.json({ error: 'Sin permiso de administrador' }, { status: 403 });
   }
 

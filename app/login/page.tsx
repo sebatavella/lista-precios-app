@@ -120,6 +120,12 @@ export default function LoginPage() {
               : (loading ? 'Enviando...' : 'Solicitar acceso')}
           </button>
 
+          {modo === 'login' && (
+            <p className="text-center text-sm">
+              <a href="/recuperar" className="text-blue-700 hover:underline">¿Olvidaste tu contraseña?</a>
+            </p>
+          )}
+
           <p className="text-center text-sm text-slate-500">
             {modo === 'login' ? (
               <>¿No tenés cuenta?{' '}

@@ -30,6 +30,12 @@ export async function POST(req: Request) {
   }
 
   const esStaff = !!prof && ['admin', 'supervisor'].includes(prof.rol);
+  if (prof?.rol === 'supervisor') {
+    // El supervisor no crea distribuidores ni define descuentos (eso lo hace el admin)
+    if (data.rol === 'distribuidor')
+      return NextResponse.json({ error: 'Solo un admin puede crear distribuidores' }, { status: 403 });
+    data.descuento_pct = 0;
+  }
   if (!esStaff) {
     // Solo admin/supervisor pueden crear distribuidores
     data.rol = 'cliente';

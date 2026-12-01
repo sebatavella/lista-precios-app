@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getActor, esStaff } from '@/lib/authz';
+import { getActor, esAdmin } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import * as XLSX from 'xlsx';
 
@@ -10,7 +10,7 @@ export async function GET() {
   
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
-  if (!esStaff(actor)) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
+  if (!esAdmin(actor)) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
   const { data: productos } = await admin
     .from('productos')

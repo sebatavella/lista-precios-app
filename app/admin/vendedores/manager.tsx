@@ -7,7 +7,7 @@ type Vendedor = {
   activo: boolean; perfil_id: string | null; ve_todos_clientes: boolean;
 };
 
-export default function VendedoresManager({ vendedoresIniciales }: { vendedoresIniciales: Vendedor[] }) {
+export default function VendedoresManager({ vendedoresIniciales, soloLectura = false }: { vendedoresIniciales: Vendedor[]; soloLectura?: boolean }) {
   const supabase = createClient();
   const [vendedores, setVendedores] = useState<Vendedor[]>(vendedoresIniciales);
   const [form, setForm] = useState({ nombre: '', email: '', telefono: '', con_acceso: true, ve_todos_clientes: false });
@@ -87,7 +87,8 @@ export default function VendedoresManager({ vendedoresIniciales }: { vendedoresI
         (o a todos los clientes directos, según el interruptor).
       </p>
 
-      <form onSubmit={crear} className="card space-y-3">
+      {soloLectura && <p className="text-sm text-slate-500">Solo lectura: los vendedores los gestiona un admin.</p>}
+      {!soloLectura && <form onSubmit={crear} className="card space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
             <label className="text-sm font-medium">Nombre</label>
@@ -122,7 +123,7 @@ export default function VendedoresManager({ vendedoresIniciales }: { vendedoresI
           )}
           <button className="btn-primary ml-auto" disabled={enviando}>{enviando ? 'Guardando...' : 'Agregar vendedor'}</button>
         </div>
-      </form>
+      </form>}
 
       {error && <p className="text-sm text-red-600 break-all">{error}</p>}
       {ok && <p className="text-sm text-green-700 break-all">{ok}</p>}
@@ -141,12 +142,13 @@ export default function VendedoresManager({ vendedoresIniciales }: { vendedoresI
                 <td>
                   {v.perfil_id
                     ? <span className="text-green-600">Sí</span>
+                    : soloLectura ? <span className="text-slate-400">No</span>
                     : v.email
                       ? <button onClick={() => darAcceso(v)} className="text-xs text-brand underline">Dar acceso</button>
                       : <button onClick={() => cargarEmail(v)} className="text-xs text-slate-500 underline">Cargar email</button>}
                 </td>
                 <td>
-                  {v.perfil_id ? (
+ {v.perfil_id && soloLectura ? (v.ve_todos_clientes ? 'Todos' : 'Sus clientes') : v.perfil_id ? (
                     <select className="input py-1 text-xs w-auto" value={v.ve_todos_clientes ? 'todos' : 'asignados'}
                             onChange={e => cambiarAlcance(v, e.target.value === 'todos')}>
                       <option value="asignados">Sus clientes</option>
@@ -155,12 +157,14 @@ export default function VendedoresManager({ vendedoresIniciales }: { vendedoresI
                   ) : '—'}
                 </td>
                 <td>
-                  <button onClick={() => toggleActivo(v)} className={v.activo ? 'text-green-600 underline' : 'text-red-500 underline'}>
-                    {v.activo ? 'Sí' : 'No'}
-                  </button>
+                  {soloLectura
+                    ? <span className={v.activo ? 'text-green-600' : 'text-red-500'}>{v.activo ? 'Sí' : 'No'}</span>
+                    : <button onClick={() => toggleActivo(v)} className={v.activo ? 'text-green-600 underline' : 'text-red-500 underline'}>
+                        {v.activo ? 'Sí' : 'No'}
+                      </button>}
                 </td>
                 <td className="text-right">
-                  <button onClick={() => borrar(v)} className="text-xs text-red-600 underline">{v.perfil_id ? 'Dar de baja' : 'Borrar'}</button>
+                  {!soloLectura && <button onClick={() => borrar(v)} className="text-xs text-red-600 underline">{v.perfil_id ? 'Dar de baja' : 'Borrar'}</button>}
                 </td>
               </tr>
             ))}

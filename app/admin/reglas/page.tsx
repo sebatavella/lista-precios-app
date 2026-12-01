@@ -1,7 +1,9 @@
 import { createClient } from '@/lib/supabase/server';
 import ReglasManager from './manager';
+import { paginaSoloAdmin } from '@/lib/authz';
 
 export default async function ReglasPage() {
+  await paginaSoloAdmin();
   const supabase = await createClient();
   
   const { data: categorias } = await supabase

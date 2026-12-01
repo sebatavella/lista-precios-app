@@ -51,8 +51,8 @@ function AsignarReglas({ clienteId }: { clienteId: string }) {
 }
 
 export default function ClientesManager({
-  clientesIniciales, vendedores, distribuidores
-}: { clientesIniciales: Cliente[]; vendedores: Vendedor[]; distribuidores: { id: string, nombre: string }[] }) {
+  clientesIniciales, vendedores, distribuidores, esAdmin
+}: { clientesIniciales: Cliente[]; vendedores: Vendedor[]; distribuidores: { id: string, nombre: string }[]; esAdmin: boolean }) {
   const supabase = createClient();
   const [clientes, setClientes] = useState(clientesIniciales);
   const [form, setForm] = useState({
@@ -162,12 +162,12 @@ export default function ClientesManager({
           <label className="text-xs font-medium text-slate-500">Rol</label>
           <select className="input" value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })}>
             <option value="cliente">Cliente</option>
-            <option value="distribuidor">Distribuidor</option>
+            {esAdmin && <option value="distribuidor">Distribuidor</option>}
           </select>
         </div>
         <div>
           <label className="text-xs font-medium text-slate-500">% Descuento</label>
-          <input className="input" type="number" placeholder="0" value={form.descuento_pct} onChange={e => setForm({ ...form, descuento_pct: Number(e.target.value) })} />
+          <input className="input" type="number" placeholder="0" disabled={!esAdmin} title={esAdmin ? '' : 'Lo define un admin'} value={form.descuento_pct} onChange={e => setForm({ ...form, descuento_pct: Number(e.target.value) })} />
         </div>
         <div>
           <button className="btn-primary w-full" disabled={creando}>
@@ -226,7 +226,7 @@ export default function ClientesManager({
                 </td>
                 <td>
                   <div className="font-medium">{c.profiles?.nombre ?? '—'}</div>
-                  <select
+                  {!esAdmin ? <div className="text-[11px] text-slate-500 capitalize">{c.profiles?.rol ?? 'cliente'}</div> : <select
                     className="input text-[11px] py-1 mt-1"
                     value={c.profiles?.rol ?? 'cliente'}
                     onChange={e => cambiarRol(c.id, e.target.value)}
@@ -235,18 +235,19 @@ export default function ClientesManager({
                     <option value="distribuidor">Distribuidor</option>
                     <option value="supervisor">Supervisor</option>
                     <option value="admin">Admin</option>
-                  </select>
+                  </select>}
                   {c.activo === false && <div className="text-[10px] font-bold text-amber-700">PENDIENTE DE APROBACIÓN</div>}
                 </td>
                 
                 <td>
                   <input type="number" min="0" max="100" step="0.01"
                     className="input w-20"
+                    disabled={!esAdmin}
                     defaultValue={c.descuento_pct}
                     onBlur={(e) => actualizarCliente(c.id, { descuento_pct: Number(e.target.value) })} />
                 </td>
                 <td className="py-2">
-                  <AsignarReglas clienteId={c.id} />
+                  {esAdmin ? <AsignarReglas clienteId={c.id} /> : <span className="text-xs text-slate-400">Solo admin</span>}
                 </td>
                 
                 <td>

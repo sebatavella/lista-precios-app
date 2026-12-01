@@ -1,7 +1,9 @@
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
+import { paginaSoloAdmin } from '@/lib/authz';
 
 export default async function VersionesPage() {
+  await paginaSoloAdmin();
   const supabase = await createClient();
   
   // Traemos el historial de versiones ordenado por fecha descendente
