@@ -1,10 +1,14 @@
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { redirect } from 'next/navigation';
 import ClientesManager from './manager';
-import { getActor, esAdmin } from '@/lib/authz';
+import { getActor, esAdmin, esStaff } from '@/lib/authz';
 
 export default async function ClientesPage() {
-  const supabase = await createClient();
   const actor = await getActor();
+  if (!actor || !esStaff(actor)) redirect('/');
+  // Lectura con la clave de servicio (ya verificamos que es admin/supervisor), así la lista
+  // no depende de las políticas de lectura de cada tabla y siempre trae nombres y roles.
+  const supabase = createAdminClient();
   const soyAdmin = !!actor && esAdmin(actor);
   
   // 1. Traemos los clientes

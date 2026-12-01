@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { useRouter } from 'next/navigation';
 
 type Vendedor = { id: string; nombre: string };
 type Cliente = any;
@@ -54,7 +55,9 @@ export default function ClientesManager({
   clientesIniciales, vendedores, distribuidores, esAdmin
 }: { clientesIniciales: Cliente[]; vendedores: Vendedor[]; distribuidores: { id: string, nombre: string }[]; esAdmin: boolean }) {
   const supabase = createClient();
+  const router = useRouter();
   const [clientes, setClientes] = useState(clientesIniciales);
+  useEffect(() => { setClientes(clientesIniciales); }, [clientesIniciales]);
   const [form, setForm] = useState({
     email: '', nombre: '', descuento_pct: 0, vendedor_id: '', distribuidor_id: '', rol: 'cliente'
   });
@@ -63,10 +66,8 @@ export default function ClientesManager({
   const [creando, setCreando] = useState(false);
 
   async function refrescar() {
-    const { data } = await supabase.from('clientes')
-      .select('*, profiles(nombre, rol), vendedores!vendedor_id(nombre), distribuidor:distribuidor_id(profiles(nombre))')
-      .order('created_at', { ascending: false });
-    setClientes(data ?? []);
+    // La lista se vuelve a pedir al servidor
+    router.refresh();
   }
 
   async function invitar(e: React.FormEvent) {
