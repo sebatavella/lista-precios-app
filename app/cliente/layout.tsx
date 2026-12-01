@@ -19,6 +19,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
   const [esDistribuidor, setEsDistribuidor] = useState(false);
   const [perfilRolLabel, setPerfilRolLabel] = useState('Panel Distribuidor');
   const [userName, setUserName] = useState('');
+  const [colorMarca, setColorMarca] = useState<string | null>(null);
 
   useEffect(() => {
     const checkUser = async () => {
@@ -40,6 +41,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
         const data = await res.json();
         if (data.esAdminCliente) setEsAdminCliente(true);
         if (data.logoUrl) setLogoUrl(data.logoUrl);
+        if (data.colorPrimario) setColorMarca(data.colorPrimario);
         if (data.version) setVersion(data.version);
       }
       
@@ -60,7 +62,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
   return (
     <CarritoProvider>
       <div className="min-h-screen bg-slate-50 flex flex-col">
-        <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-10" style={colorMarca ? { borderTop: `4px solid ${colorMarca}` } : undefined}>
           <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
             <Link href="/cliente/home" className="flex items-center gap-2">
               {logoUrl ? (
@@ -77,7 +79,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
               <Link href="/cliente/configuradores" className="hover:text-brand">Configuradores</Link>
               <Link href="/cliente/catalogos" className="hover:text-brand">Catálogos</Link>
               
-              {esAdminCliente && (
+              {esAdminCliente && !esDistribuidor && (
                 <Link href="/cliente/equipo" className="hover:text-brand">Mi Equipo</Link>
               )}
               

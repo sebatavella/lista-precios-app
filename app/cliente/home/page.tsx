@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
-import Image from 'next/image';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 export default async function ClienteHomePage() {
   const supabase = await createClient();
@@ -11,6 +11,20 @@ export default async function ClienteHomePage() {
     .select('nombre')
     .eq('id', user?.id)
     .single();
+
+  // Novedades y WhatsApp: se leen en el servidor (el admin las carga desde Admin > Novedades)
+  const admin = createAdminClient();
+  const [{ data: novedades }, { data: cfgWa }, { data: cli }] = await Promise.all([
+    admin.from('novedades').select('id, tipo, titulo, texto').eq('activo', true).order('created_at', { ascending: false }).limit(6),
+    admin.from('config').select('value').eq('key', 'whatsapp_contacto').maybeSingle(),
+    admin.from('clientes').select('vendedor_id').eq('id', user?.id ?? '').maybeSingle(),
+  ]);
+  let waNum = String(cfgWa?.value ?? '').replace(/\D/g, '');
+  if (cli?.vendedor_id) {
+    const { data: v } = await admin.from('vendedores').select('telefono_whatsapp').eq('id', cli.vendedor_id).maybeSingle();
+    const n = String(v?.telefono_whatsapp ?? '').replace(/\D/g, '');
+    if (n) waNum = n;
+  }
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
@@ -52,16 +66,14 @@ export default async function ClienteHomePage() {
         <div className="lg:col-span-2 card">
           <h2 className="text-xl font-semibold mb-4 text-slate-800">📢 Novedades y Ofertas</h2>
           <div className="space-y-4">
-            <div className="border-l-4 border-brand pl-4 py-2 bg-slate-50 rounded-r-lg">
-              <div className="text-xs text-brand font-bold uppercase mb-1">Novedad</div>
-              <h3 className="font-medium">Nuevos productos Oleoflex</h3>
-              <p className="text-sm text-slate-500">Ya están disponibles las mangueras hidráulicas de la línea Oleoflex.</p>
-            </div>
-            <div className="border-l-4 border-green-500 pl-4 py-2 bg-slate-50 rounded-r-lg">
-              <div className="text-xs text-green-600 font-bold uppercase mb-1">Oferta</div>
-              <h3 className="font-medium">Descuento en Bombas G1A</h3>
-              <p className="text-sm text-slate-500">Aprovechá un 10% extra en bombas G1A hasta fin de mes.</p>
-            </div>
+            {(novedades ?? []).map(n => (
+              <div key={n.id} className={`border-l-4 pl-4 py-2 bg-slate-50 rounded-r-lg ${n.tipo === 'oferta' ? 'border-green-500' : 'border-brand'}`}>
+                <div className={`text-xs font-bold uppercase mb-1 ${n.tipo === 'oferta' ? 'text-green-600' : 'text-brand'}`}>{n.tipo === 'oferta' ? 'Oferta' : 'Novedad'}</div>
+                <h3 className="font-medium">{n.titulo}</h3>
+                {n.texto && <p className="text-sm text-slate-500">{n.texto}</p>}
+              </div>
+            ))}
+            {(!novedades || novedades.length === 0) && <p className="text-sm text-slate-400">Por ahora no hay novedades.</p>}
           </div>
         </div>
 
@@ -70,13 +82,13 @@ export default async function ClienteHomePage() {
             <h2 className="text-xl font-semibold mb-2">📞 ¿Necesitás ayuda?</h2>
             <p className="text-sm text-slate-300">Contactá a tu vendedor o escribinos por WhatsApp.</p>
           </div>
-          <a 
-            href="https://wa.me/5491100000000" 
+          {waNum && <a 
+            href={`https://wa.me/${waNum}`} 
             target="_blank" 
             className="btn-primary bg-green-500 hover:bg-green-600 mt-4 text-center"
           >
             Contactar por WhatsApp
-          </a>
+          </a>}
         </div>
       </div>
     </div>

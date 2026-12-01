@@ -78,7 +78,7 @@ export async function GET(
   if (distId) {
     const { data: dist } = await admin
       .from('clientes')
-      .select('email, telefono, profiles(nombre), logo_url')
+      .select('email, telefono, profiles(nombre), logo_url, color_primario')
       .eq('id', distId)
       .single();
     distribuidor = dist;
@@ -89,6 +89,11 @@ export async function GET(
   
   // Logo Hydrom: se pide al mismo sitio desde donde se está ejecutando
   const origen = new URL(req.url).origin;
+  // Color de marca: el del distribuidor si lo configuró, si no el azul de Hydrom
+  const hex = /^#[0-9a-fA-F]{6}$/.test(distribuidor?.color_primario ?? '') ? distribuidor!.color_primario : '#1e40af';
+  const colorMarca: [number, number, number] = [
+    parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)
+  ];
   const hydromLogoBase64 =
     (await urlToBase64(`${origen}/logo-hydrom.png`)) ??
     (process.env.NEXT_PUBLIC_APP_URL ? await urlToBase64(`${process.env.NEXT_PUBLIC_APP_URL}/logo-hydrom.png`) : null);
@@ -164,7 +169,7 @@ export async function GET(
     head: [['SKU', 'Producto', 'Cant.', 'Precio Neto', 'Subtotal']],
     body: tablaData,
     theme: 'grid',
-    headStyles: { fillColor: [30, 64, 175] },
+    headStyles: { fillColor: colorMarca },
     styles: { fontSize: 8 },
   });
 

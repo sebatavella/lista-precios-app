@@ -12,6 +12,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
   const [logoDistribuidor, setLogoDistribuidor] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
   const [esVendedor, setEsVendedor] = useState(false);
+  const [colorMarca, setColorMarca] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -23,10 +24,11 @@ export default function DistribuidorLayout({ children }: { children: React.React
         
         if (profile?.nombre) setUserName(profile.nombre);
         
-        supabase.from('clientes').select('logo_url').eq('id', user.id).single().then(({ data }) => {
-          if (data?.logo_url) setLogoDistribuidor(data.logo_url);
+        fetch('/api/mi-perfil-cliente').then(r => r.ok ? r.json() : null).then(d => {
+          if (d?.logoUrl) setLogoDistribuidor(d.logoUrl);
+          if (d?.colorPrimario) setColorMarca(d.colorPrimario);
           setLoading(false);
-        });
+        }).catch(() => setLoading(false));
       });
     });
   }, []);
@@ -40,7 +42,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200">
+      <header className="bg-white border-b border-slate-200" style={colorMarca ? { borderTop: `4px solid ${colorMarca}` } : undefined}>
         <div className="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
           <Link href="/distribuidor" className="flex items-center gap-4">
             <Image src="/logo-hydrom.png" alt="Hydrom" width={120} height={60} className="h-14 w-auto object-contain" priority />

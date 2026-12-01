@@ -18,6 +18,7 @@ const links: [string, string][] = [
   ['Pedidos', '/admin/pedidos'],
   ['Cotizaciones', '/admin/cotizaciones'],
   ['Versiones', '/admin/versiones'],
+  ['Novedades', '/admin/novedades'],
   ['Catálogos PDF', '/admin/catalogos-tecnicos'],
   ['Datos de Herramientas', '/admin/catalogos']
 ];
