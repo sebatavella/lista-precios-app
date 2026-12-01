@@ -87,22 +87,33 @@ export async function confirmarCotizacionParcial(cotizacionId: string, itemsSele
   const itemsFiltrados = cotizacion.pedido_items.filter((i: any) => itemsSeleccionados.includes(i.id));
   if (itemsFiltrados.length === 0) throw new Error('No hay ítems seleccionados');
 
-  // 3. Recalculamos totales
+  // 3. Recalculamos totales, manteniendo el descuento del cliente de la cotización
+  const r2 = (n: number) => Math.round(n * 100) / 100;
   let nuevoSubtotal = 0;
   itemsFiltrados.forEach((i: any) => nuevoSubtotal += i.subtotal_neto_linea);
-  
+  nuevoSubtotal = r2(nuevoSubtotal);
+
+  // Solo se guarda el monto del descuento: se deduce el porcentaje de la cotización original
+  const dtoPct = Number(cotizacion.subtotal_neto_bruto) > 0
+    ? (Number(cotizacion.descuento_cliente_monto) / Number(cotizacion.subtotal_neto_bruto)) * 100
+    : 0;
+  const nuevoDtoMonto = r2(nuevoSubtotal * (dtoPct / 100));
+  const nuevoSubtotalFinal = r2(nuevoSubtotal - nuevoDtoMonto);
+
   let nuevoIva = 0;
   itemsFiltrados.forEach((i: any) => {
-    nuevoIva += i.subtotal_neto_linea * (i.iva_pct_snapshot / 100);
+    nuevoIva += r2(i.subtotal_neto_linea * (1 - dtoPct / 100) * (i.iva_pct_snapshot / 100));
   });
+  nuevoIva = r2(nuevoIva);
 
-  const nuevoTotal = nuevoSubtotal + nuevoIva;
+  const nuevoTotal = r2(nuevoSubtotalFinal + nuevoIva);
 
   // 4. Actualizar pedido (estado confirmada, NO tipo_documento)
   await admin.from('pedidos').update({ 
     estado: 'confirmada',
     subtotal_neto_bruto: nuevoSubtotal,
-    subtotal_neto_final: nuevoSubtotal,
+    descuento_cliente_monto: nuevoDtoMonto,
+    subtotal_neto_final: nuevoSubtotalFinal,
     iva_monto: nuevoIva,
     total: nuevoTotal
   }).eq('id', cotizacionId);

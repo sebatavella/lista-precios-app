@@ -22,24 +22,31 @@ export async function convertirEnPedido(cotizacionId: string, itemsSeleccionados
   if (itemsFiltrados.length === 0) throw new Error('No hay ítems seleccionados');
 
   // 3. Recalculamos los totales con los ítems seleccionados
+  const r2 = (n: number) => Math.round(n * 100) / 100;
   let nuevoSubtotalBruto = 0;
   let nuevoIva = 0;
   itemsFiltrados.forEach((item: any) => {
     nuevoSubtotalBruto += item.subtotal_neto_linea;
   });
+  nuevoSubtotalBruto = r2(nuevoSubtotalBruto);
 
-  // El descuento del cliente se aplica sobre el nuevo subtotal (en cascada)
-  const dtoClientePct = cotizacion.descuento_cliente_pct || 0;
-  const nuevoDtoClienteMonto = nuevoSubtotalBruto * (dtoClientePct / 100);
-  const nuevoSubtotalFinal = nuevoSubtotalBruto - nuevoDtoClienteMonto;
+  // El pedido no guarda el % de descuento del cliente, solo el monto: se deduce de la cotización
+  const dtoClientePct = Number(cotizacion.subtotal_neto_bruto) > 0
+    ? (Number(cotizacion.descuento_cliente_monto) / Number(cotizacion.subtotal_neto_bruto)) * 100
+    : 0;
 
-  // Recalculamos el IVA prorrateado
+  // El descuento del cliente se aplica sobre el nuevo subtotal
+  const nuevoDtoClienteMonto = r2(nuevoSubtotalBruto * (dtoClientePct / 100));
+  const nuevoSubtotalFinal = r2(nuevoSubtotalBruto - nuevoDtoClienteMonto);
+
+  // Recalculamos el IVA sobre la base ya descontada
   itemsFiltrados.forEach((item: any) => {
     const base = item.subtotal_neto_linea * (1 - dtoClientePct / 100);
-    nuevoIva += base * (item.iva_pct_snapshot / 100);
+    nuevoIva += r2(base * (item.iva_pct_snapshot / 100));
   });
+  nuevoIva = r2(nuevoIva);
 
-  const nuevoTotal = nuevoSubtotalFinal + nuevoIva;
+  const nuevoTotal = r2(nuevoSubtotalFinal + nuevoIva);
 
   // 4. Crear el nuevo pedido
   const { data: nuevoPedido, error: errPedido } = await admin
@@ -56,7 +63,8 @@ export async function convertirEnPedido(cotizacionId: string, itemsSeleccionados
       iva_monto: nuevoIva,
       total: nuevoTotal,
       notas: cotizacion.notas,
-      version_lista: cotizacion.version_lista
+      version_lista: cotizacion.version_lista,
+      creado_por: cotizacion.creado_por
     })
     .select('id')
     .single();
