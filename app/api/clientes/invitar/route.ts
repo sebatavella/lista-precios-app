@@ -85,7 +85,11 @@ export async function POST(req: Request) {
   if (errCreate) return NextResponse.json({ error: errCreate.message }, { status: 400 });
   const userId = newUser.user.id;
 
-  await admin.from('profiles').upsert({ id: userId, rol: data.rol, nombre: data.nombre });
+  const { error: errProf } = await admin.from('profiles').upsert({ id: userId, rol: data.rol, nombre: data.nombre });
+  if (errProf) {
+    await admin.auth.admin.deleteUser(userId);
+    return NextResponse.json({ error: errProf.message }, { status: 500 });
+  }
 
   const { error: errCli } = await admin.from('clientes').insert({
     id: userId,
@@ -97,7 +101,12 @@ export async function POST(req: Request) {
     es_admin_cliente: esAdminCliente || (data.rol === 'cliente' && !empresaId),
     activo: true
   });
-  if (errCli) return NextResponse.json({ error: errCli.message }, { status: 500 });
+  if (errCli) {
+    // No dejar un usuario a medias (sin ficha de cliente)
+    await admin.from('profiles').delete().eq('id', userId);
+    await admin.auth.admin.deleteUser(userId);
+    return NextResponse.json({ error: errCli.message }, { status: 500 });
+  }
 
   // Mail con el link para que la persona elija su contraseña
   let mailEnviado = false;

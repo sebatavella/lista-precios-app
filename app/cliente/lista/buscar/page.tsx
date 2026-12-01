@@ -8,6 +8,9 @@ export default async function BuscarPage({
   const supabase = await createClient();
   const sp = await searchParams;
   const q = sp.q?.trim() ?? '';
+  // Se quitan los caracteres que rompen el filtro de PostgREST (coma, paréntesis, comodines)
+  const qSeguro = q.replace(/[,()%*\\]/g, ' ').trim();
+  const qUrl = encodeURIComponent(q);
   const moneda = sp.moneda || '';
 
   if (!q) return <p className="text-center py-10 text-slate-500">Ingresá un término de búsqueda.</p>;
@@ -16,7 +19,7 @@ export default async function BuscarPage({
     .from('productos')
     .select('*')
     .eq('activo', true)
-    .or(`sku.ilike.%${q}%,nombre.ilike.%${q}%,tipo.ilike.%${q}%`)
+    .or(`sku.ilike.%${qSeguro}%,nombre.ilike.%${qSeguro}%,tipo.ilike.%${qSeguro}%`)
     .order('nombre')
     .limit(100);
 
@@ -40,19 +43,19 @@ export default async function BuscarPage({
       {/* Filtro por Moneda */}
       <div className="flex gap-2 text-sm">
         <Link 
-          href={`/cliente/lista/buscar?q=${q}`} 
+          href={`/cliente/lista/buscar?q=${qUrl}`} 
           className={`px-3 py-1.5 rounded-md ${!moneda ? 'bg-brand text-white' : 'bg-white border border-slate-200'}`}
         >
           Todas
         </Link>
         <Link 
-          href={`/cliente/lista/buscar?q=${q}&moneda=ARS`} 
+          href={`/cliente/lista/buscar?q=${qUrl}&moneda=ARS`} 
           className={`px-3 py-1.5 rounded-md ${moneda === 'ARS' ? 'bg-brand text-white' : 'bg-white border border-slate-200'}`}
         >
           Pesos (ARS)
         </Link>
         <Link 
-          href={`/cliente/lista/buscar?q=${q}&moneda=USD`} 
+          href={`/cliente/lista/buscar?q=${qUrl}&moneda=USD`} 
           className={`px-3 py-1.5 rounded-md ${moneda === 'USD' ? 'bg-brand text-white' : 'bg-white border border-slate-200'}`}
         >
           Dólares (USD)

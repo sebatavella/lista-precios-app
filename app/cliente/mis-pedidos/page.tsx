@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/utils';
 import BotonRepetir from './BotonRepetir';
 import ConfirmarParcial from './ConfirmarParcial';
+import BotonPdf from './BotonPdf';
 
 export default async function MisPedidosPage() {
   const supabase = await createClient();
@@ -15,6 +16,7 @@ export default async function MisPedidosPage() {
     .from('pedidos')
     .select('*')
     .eq('cliente_id', user.id)
+    .eq('es_eventual', false)
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -81,6 +83,7 @@ export default async function MisPedidosPage() {
                     </div>
                     
                     <div className="flex gap-2">
+                      <BotonPdf pedidoId={p.id} />
                       {!esCotizacion && items.length > 0 && <BotonRepetir items={items} />}
                       
                       {esCotizacion && esBorrador && (

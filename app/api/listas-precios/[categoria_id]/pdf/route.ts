@@ -11,6 +11,9 @@ export async function GET(
   const { categoria_id } = await params;
   const supabase = await createClient();
   const admin = createAdminClient(); // Cliente admin para saltear RLS
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });
   
   // 1. Obtener la categoría y sus datos
   const { data: cat } = await supabase
@@ -118,7 +121,7 @@ export async function GET(
   return new NextResponse(pdfBuffer, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="lista-${cat.nombre.toLowerCase().replace(/\s+/g, '-')}.pdf"`
+      'Content-Disposition': `attachment; filename="lista-${cat.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'precios'}.pdf"`
     }
   });
 }

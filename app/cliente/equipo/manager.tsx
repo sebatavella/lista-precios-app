@@ -1,25 +1,18 @@
 'use client';
-import { useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function MiEquipoManager({ empleadosIniciales }: { empleadosIniciales: any[] }) {
-  const supabase = createClient();
+  const router = useRouter();
   const [empleados, setEmpleados] = useState(empleadosIniciales);
+  useEffect(() => setEmpleados(empleadosIniciales), [empleadosIniciales]);
   const [form, setForm] = useState({ email: '', nombre: '' });
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
   async function refrescar() {
-    const { data: user } = await supabase.auth.getUser();
-    const { data: cliente } = await supabase.from('clientes').select('empresa_id').eq('id', user.user?.id).single();
-    
-    if (cliente) {
-      const { data } = await supabase.from('clientes')
-        .select('*, profiles(nombre)')
-        .eq('empresa_id', cliente.empresa_id)
-        .neq('id', user.user?.id);
-      setEmpleados(data ?? []);
-    }
+    // La lista se vuelve a pedir al servidor (así no depende de permisos del navegador)
+    router.refresh();
   }
 
   async function invitar(e: React.FormEvent) {
@@ -31,16 +24,24 @@ export default function MiEquipoManager({ empleadosIniciales }: { empleadosInici
     });
     const json = await res.json();
     if (!res.ok) return setError(json.error);
-    
-    setOk(`Invitación enviada a ${form.email}`);
+
+    if (json.mailEnviado) setOk(`Invitación enviada a ${form.email}`);
+    else setOk(`No se pudo enviar el mail. Pasale este link a ${form.email}: ${json.linkAcceso ?? '(sin link)'}`);
     setForm({ email: '', nombre: '' });
     await refrescar();
   }
 
-  async function borrar(id: string) {
-    if (!confirm('¿Eliminar a este miembro del equipo? Ya no podrá acceder al sistema.')) return;
-    await supabase.from('clientes').update({ activo: false }).eq('id', id);
-    await refrescar();
+  async function cambiarActivo(id: string, activo: boolean) {
+    if (!activo && !confirm('¿Dar de baja a este miembro del equipo? Ya no podrá acceder al sistema.')) return;
+    setError(null);
+    const res = await fetch('/api/mi-equipo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, activo })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return setError(json.error ?? 'No se pudo actualizar');
+    setEmpleados(prev => prev.map(e => e.id === id ? { ...e, activo } : e));
   }
 
   return (
@@ -81,9 +82,9 @@ export default function MiEquipoManager({ empleadosIniciales }: { empleadosInici
                     : <span className="text-red-500">No</span>}
                 </td>
                 <td className="text-right">
-                  {e.activo && (
-                    <button onClick={() => borrar(e.id)} className="text-xs text-red-600 underline">Eliminar</button>
-                  )}
+                  <button onClick={() => cambiarActivo(e.id, !e.activo)} className="text-xs text-red-600 underline">
+                    {e.activo ? 'Dar de baja' : 'Reactivar'}
+                  </button>
                 </td>
               </tr>
             ))}
