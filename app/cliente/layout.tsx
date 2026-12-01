@@ -65,10 +65,12 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
         <header className="bg-white border-b border-slate-200 sticky top-0 z-10" style={colorMarca ? { borderTop: `4px solid ${colorMarca}` } : undefined}>
           <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
             <Link href="/cliente/home" className="flex items-center gap-2">
-              {logoUrl ? (
-                <img src={logoUrl} alt="Logo" className="h-16 max-w-[160px] object-contain" />
-              ) : (
-                <Image src="/logo-hydrom.png" alt="Hydrom" width={140} height={50} className="h-16 w-auto object-contain" priority />
+              <Image src="/logo-hydrom.png" alt="Hydrom" width={140} height={50} className="h-14 w-auto object-contain" priority />
+              {logoUrl && (
+                <>
+                  <span className="text-slate-300 text-xl">|</span>
+                  <img src={logoUrl} alt="Distribuidor" className="h-12 max-w-[160px] object-contain" />
+                </>
               )}
             </Link>
             
