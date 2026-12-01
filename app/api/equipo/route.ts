@@ -1,28 +1,31 @@
 import { NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
-import { getActor } from '@/lib/authz';
+import { getActor, esStaff } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { enviarAcceso } from '@/lib/acceso';
 
 export const runtime = 'nodejs';
 
-// Equipo de ventas de un distribuidor. Solo lo gestiona el propio distribuidor.
-// accion: 'crear' | 'dar_acceso' | 'permisos' | 'activo' | 'borrar'
+// Equipo de ventas. Lo gestiona el propio distribuidor (sus vendedores) o el admin/supervisor
+// (los vendedores de Hydrom, sin distribuidor).
+// accion: 'crear' | 'dar_acceso' | 'permisos' | 'activo' | 'borrar' | 'email'
 export async function POST(req: Request) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
-  if (actor.rol !== 'distribuidor' || !actor.activo)
+  const esAdmin = esStaff(actor);
+  if (!esAdmin && (actor.rol !== 'distribuidor' || !actor.activo))
     return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
-  const miId = actor.user.id;
+  // null = vendedores de Hydrom
+  const miId: string | null = esAdmin ? null : actor.user.id;
   const body = await req.json();
   const admin = createAdminClient();
 
   // Ficha del vendedor, siempre verificando que sea de este distribuidor
   async function fichaPropia(id: unknown) {
     if (typeof id !== 'string') return null;
-    const { data } = await admin.from('vendedores').select('*')
-      .eq('id', id).eq('distribuidor_id', miId).maybeSingle();
+    const q = admin.from('vendedores').select('*').eq('id', id);
+    const { data } = await (miId === null ? q.is('distribuidor_id', null) : q.eq('distribuidor_id', miId)).maybeSingle();
     return data;
   }
 
@@ -99,6 +102,17 @@ export async function POST(req: Request) {
         await admin.from('vendedores').update({ perfil_id: uid }).eq('id', f.id);
         const r = await enviarAcceso(admin, String(f.email).toLowerCase(), f.nombre);
         return NextResponse.json({ ok: true, mailEnviado: r.mailEnviado, linkAcceso: r.mailEnviado ? null : r.link });
+      }
+
+      case 'email': {
+        const f = await fichaPropia(body.vendedor_id);
+        if (!f) return NextResponse.json({ error: 'Vendedor no encontrado' }, { status: 404 });
+        if (f.perfil_id) return NextResponse.json({ error: 'Ya tiene usuario: no se puede cambiar el email' }, { status: 400 });
+        const email = String(body.email ?? '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+          return NextResponse.json({ error: 'Email inválido' }, { status: 400 });
+        await admin.from('vendedores').update({ email }).eq('id', f.id);
+        return NextResponse.json({ ok: true });
       }
 
       case 'permisos': {

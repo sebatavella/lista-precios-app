@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { getActor, esStaff } from '@/lib/authz';
 
 export async function POST(req: Request) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  
-  if (!user) {
+  const actor = await getActor();
+  if (!actor) {
     return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+  }
+  if (!esStaff(actor)) {
+    return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
   }
 
   const body = await req.json();

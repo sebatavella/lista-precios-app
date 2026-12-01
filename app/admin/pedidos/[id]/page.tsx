@@ -76,7 +76,7 @@ export default async function AdminPedidoDetallePage({ params }: { params: Promi
         <div className="card">
           <h3 className="font-semibold mb-2">Cliente</h3>
           <div className="text-sm text-slate-600 space-y-1">
-            <p>{cliente?.profiles?.[0]?.nombre || '—'}</p>
+            <p>{(Array.isArray(cliente?.profiles) ? cliente?.profiles[0]?.nombre : (cliente?.profiles as any)?.nombre) || '—'}</p>
             <p>{cliente?.email || '—'}</p>
             <p>{cliente?.telefono || 'Sin teléfono'}</p>
           </div>

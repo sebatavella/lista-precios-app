@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { validarImagen } from '@/lib/archivos';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function POST(req: Request) {
@@ -18,20 +19,22 @@ export async function POST(req: Request) {
   const formData = await req.formData();
   const file = formData.get('file') as File;
 
-  if (!file) return NextResponse.json({ error: 'No file' }, { status: 400 });
+  const v = validarImagen(file);
+  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
 
-  // El nombre del archivo (sin extensión) será el SKU
+  // El nombre del archivo (sin la extensión final) es el SKU. Los SKU llevan puntos
+  // (ej: "7.202.512.022.jpg"), así que solo se quita la última extensión.
   const nombreArchivo = file.name;
-  const sku = nombreArchivo.split('.')[0]; // Ej: "7.202.512.022"
-  
+  const sku = nombreArchivo.replace(/\.[^.]+$/, '').trim();
+  if (!sku) return NextResponse.json({ error: 'El archivo no tiene nombre' }, { status: 400 });
+
   // Generar un nombre único para el archivo en Storage
-  const ext = nombreArchivo.split('.').pop();
-  const fileName = `${Date.now()}-${sku}.${ext}`;
+  const fileName = `${Date.now()}-${sku.replace(/[^\w.-]/g, '_')}.${v.ext}`;
 
   // 1. Subir a Supabase Storage
   const { data: uploadData, error: uploadError } = await admin.storage
     .from('productos')
-    .upload(fileName, file, { contentType: file.type });
+    .upload(fileName, file, { contentType: v.tipo });
 
   if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 });
 
@@ -39,12 +42,17 @@ export async function POST(req: Request) {
   const { data: urlData } = admin.storage.from('productos').getPublicUrl(fileName);
 
   // 3. Actualizar el producto en la base de datos
-  const { error: dbError } = await admin
+  const { data: actualizados, error: dbError } = await admin
     .from('productos')
     .update({ imagen_url: urlData.publicUrl })
-    .eq('sku', sku);
+    .eq('sku', sku)
+    .select('id');
 
   if (dbError) return NextResponse.json({ error: dbError.message }, { status: 500 });
+  if (!actualizados || actualizados.length === 0) {
+    await admin.storage.from('productos').remove([fileName]);
+    return NextResponse.json({ error: `No existe un producto con SKU "${sku}"` }, { status: 404 });
+  }
 
   return NextResponse.json({ ok: true, sku, url: urlData.publicUrl });
 }

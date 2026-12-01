@@ -65,7 +65,8 @@ async function duenoDe(pedidoId: string): Promise<Dueno | null> {
 // ---------------------------------------------------------------------
 // Equipo de un distribuidor: vendedores con usuario propio
 // ---------------------------------------------------------------------
-export type AlcanceVendedor = { fichaId: string; distribuidorId: string; veTodos: boolean };
+// distribuidorId = null: vendedor de Hydrom (sus clientes son los clientes directos)
+export type AlcanceVendedor = { fichaId: string; distribuidorId: string | null; veTodos: boolean };
 
 // Si el actor es un vendedor activo de un distribuidor, devuelve a qué distribuidor
 // pertenece y si puede ver todos sus clientes o solo los que tiene asignados.
@@ -77,8 +78,8 @@ export async function alcanceVendedor(actor: Actor): Promise<AlcanceVendedor | n
     .select('id, distribuidor_id, ve_todos_clientes, activo')
     .eq('perfil_id', actor.user.id)
     .maybeSingle();
-  if (!v || !v.activo || !v.distribuidor_id) return null;
-  return { fichaId: v.id, distribuidorId: v.distribuidor_id, veTodos: v.ve_todos_clientes === true };
+  if (!v || !v.activo) return null;
+  return { fichaId: v.id, distribuidorId: v.distribuidor_id ?? null, veTodos: v.ve_todos_clientes === true };
 }
 
 // ¿Este cliente le corresponde gestionar al distribuidor / vendedor?
@@ -104,6 +105,15 @@ export async function clientesGestionados(actor: Actor): Promise<string[] | null
 
   const alc = await alcanceVendedor(actor);
   if (alc) {
+    if (alc.distribuidorId === null) {
+      // Vendedor de Hydrom: clientes directos (sin distribuidor); con "ve todos", los clientes
+      // y distribuidores directos, nunca otros vendedores ni administradores.
+      let q = admin.from('clientes').select('id, profiles!inner(rol)')
+        .is('distribuidor_id', null).in('profiles.rol', ['cliente', 'distribuidor']);
+      if (!alc.veTodos) q = q.eq('vendedor_id', alc.fichaId);
+      const { data } = await q;
+      return (data ?? []).map((c: any) => c.id as string);
+    }
     let q = admin.from('clientes').select('id').eq('distribuidor_id', alc.distribuidorId);
     if (!alc.veTodos) q = q.eq('vendedor_id', alc.fichaId);
     const { data } = await q;
@@ -141,7 +151,7 @@ export async function filtroDocumentosGestionados(actor: Actor, idsClientes: str
     partes.push(`eventual_distribuidor_id.eq.${actor.user.id}`);
   } else {
     const alc = await alcanceVendedor(actor);
-    if (alc) {
+    if (alc && alc.distribuidorId) {
       partes.push(alc.veTodos
         ? `eventual_distribuidor_id.eq.${alc.distribuidorId}`
         : `and(es_eventual.eq.true,creado_por.eq.${actor.user.id})`);

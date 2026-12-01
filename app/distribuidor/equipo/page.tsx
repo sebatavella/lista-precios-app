@@ -65,6 +65,13 @@ export default function EquipoDistribuidor() {
     if (j) await cargar();
   }
 
+  async function cargarEmail(v: Vendedor) {
+    const email = prompt(`Email de ${v.nombre}:`);
+    if (!email) return;
+    const j = await llamar({ accion: 'email', vendedor_id: v.id, email });
+    if (j) await cargar();
+  }
+
   async function toggleActivo(v: Vendedor) {
     const j = await llamar({ accion: 'activo', vendedor_id: v.id, activo: !v.activo });
     if (j) await cargar();
@@ -145,7 +152,7 @@ export default function EquipoDistribuidor() {
                     ? <span className="text-green-600">Sí</span>
                     : v.email
                       ? <button onClick={() => darAcceso(v)} className="text-xs text-brand underline">Dar acceso</button>
-                      : <span className="text-slate-400 text-xs">Sin email</span>}
+                      : <button onClick={() => cargarEmail(v)} className="text-xs text-slate-500 underline">Cargar email</button>}
                 </td>
                 <td>
                   {v.perfil_id ? (

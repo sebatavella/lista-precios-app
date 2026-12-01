@@ -87,8 +87,8 @@ export async function convertirEnPedido(cotizacionId: string, itemsSeleccionados
 
   await admin.from('pedido_items').insert(nuevosItems);
 
-  // 6. Borrar la cotización original
-  await admin.from('pedidos').delete().eq('id', cotizacionId);
+  // 6. La cotización original se conserva, marcada como cumplida
+  await admin.from('pedidos').update({ estado: 'cumplido' }).eq('id', cotizacionId);
 
   revalidatePath('/admin/cotizaciones');
   revalidatePath('/admin/pedidos');

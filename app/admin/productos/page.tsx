@@ -9,12 +9,13 @@ export default async function AdminProductosPage({
 }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const supabase = await createClient();
   const sp = await searchParams;
-  const q = sp.q?.trim() ?? '';
-  const page = Number(sp.page ?? '1');
+  // Se quitan , ( ) % porque rompen el filtro de búsqueda de Supabase
+  const q = (sp.q ?? '').replace(/[,()%]/g, ' ').trim();
+  const page = Math.max(1, Math.floor(Number(sp.page ?? '1')) || 1);
   const pageSize = 50;
 
   // 1. Buscar el total de productos (para paginar)
-  let countQuery = supabase.from('productos').select('*', { count: 'exact', head: true });
+  let countQuery = supabase.from('productos').select('*', { count: 'exact', head: true }).eq('activo', true);
   if (q) {
     countQuery = countQuery.or(`sku.ilike.%${q}%,nombre.ilike.%${q}%,tipo.ilike.%${q}%`);
   }
@@ -112,10 +113,10 @@ export default async function AdminProductosPage({
           <span className="text-slate-500">Página {page} de {totalPages}</span>
           <div className="flex gap-2">
             {page > 1 && (
-              <Link href={`/admin/productos?q=${q}&page=${page - 1}`} className="btn-ghost">← Anterior</Link>
+              <Link href={`/admin/productos?q=${encodeURIComponent(q)}&page=${page - 1}`} className="btn-ghost">← Anterior</Link>
             )}
             {page < totalPages && (
-              <Link href={`/admin/productos?q=${q}&page=${page + 1}`} className="btn-ghost">Siguiente →</Link>
+              <Link href={`/admin/productos?q=${encodeURIComponent(q)}&page=${page + 1}`} className="btn-ghost">Siguiente →</Link>
             )}
           </div>
         </div>

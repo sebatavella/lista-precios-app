@@ -134,7 +134,7 @@ export default function CategoriasManager({ categoriasIniciales }: { categoriasI
               {hijosDe(c.id).length > 0 && (
                 <ul className="ml-16 mt-2 space-y-2">
                   {hijosDe(c.id).map(h => (
-                    <li key={h.id} className="flex gap-4 items-center text-sm bg-slate-50 p-2 rounded">
+                    <li key={h.id} className="flex flex-wrap gap-4 items-center text-sm bg-slate-50 p-2 rounded">
                       <div className="w-8 h-8 bg-white rounded border flex-shrink-0 flex items-center justify-center overflow-hidden">
                         {h.imagen_url ? <img src={h.imagen_url} alt={h.nombre} className="object-cover w-full h-full" /> : <span className="text-[8px] text-slate-400">S/F</span>}
                       </div>
@@ -150,6 +150,13 @@ export default function CategoriasManager({ categoriasIniciales }: { categoriasI
                         <button className="text-[10px] text-brand underline" onClick={() => setEditando(h)}>editar</button>
                         <button className="text-[10px] text-red-600 underline" onClick={() => borrar(h.id)}>borrar</button>
                       </div>
+                      {editando?.id === h.id && (
+                        <div className="flex gap-2 items-center basis-full">
+                          <input className="input" value={editando.nombre} onChange={e => setEditando({ ...editando, nombre: e.target.value })} />
+                          <button className="btn-primary" onClick={guardarEdicion}>Guardar</button>
+                          <button className="btn-ghost" onClick={() => setEditando(null)}>Cancelar</button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

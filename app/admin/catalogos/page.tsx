@@ -12,7 +12,7 @@ export default async function CatalogosPage() {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <h1 className="text-2xl font-semibold">Catálogos Técnicos</h1>
+      <h1 className="text-2xl font-semibold">Datos de Herramientas</h1>
       <p className="text-sm text-slate-500">Gestioná los datos para las calculadoras de herramientas.</p>
       <CatalogosManager 
         camisasIniciales={camisas ?? []} 

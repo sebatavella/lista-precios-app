@@ -1,26 +1,29 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { getActor, esStaff } from '@/lib/authz';
+import { validarImagen } from '@/lib/archivos';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function POST(req: Request) {
   const supabase = await createClient();
   const admin = createAdminClient();
   
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });
+  const actor = await getActor();
+  if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
+  if (!esStaff(actor)) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
   const formData = await req.formData();
   const file = formData.get('file') as File;
   
-  if (!file) return NextResponse.json({ error: 'No file' }, { status: 400 });
+  const v = validarImagen(file);
+  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
 
   // Generamos un nombre único para evitar colisiones
-  const ext = file.name.split('.').pop();
-  const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
+  const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${v.ext}`;
 
   const { data, error } = await admin.storage
     .from('productos')
-    .upload(fileName, file, { contentType: file.type });
+    .upload(fileName, file, { contentType: v.tipo });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

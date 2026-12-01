@@ -26,7 +26,7 @@ export default function SubirFotosPage() {
       const res = await fetch('/api/upload-masivo', { method: 'POST', body: formData });
       const json = await res.json();
       
-      const sku = file.name.split('.')[0];
+      const sku = file.name.replace(/\.[^.]+$/, '');
       
       if (res.ok) {
         nuevosResultados.push({ sku, ok: true });

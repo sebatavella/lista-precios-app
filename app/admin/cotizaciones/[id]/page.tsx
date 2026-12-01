@@ -1,3 +1,4 @@
+import BotonPdf from './BotonPdf';
 import { createClient } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/utils';
 import { notFound } from 'next/navigation';
@@ -24,13 +25,7 @@ export default async function AdminCotizacionDetallePage({ params }: { params: P
           <p className="text-slate-500">{new Date(cotizacion.created_at).toLocaleString('es-AR')}</p>
         </div>
         <div className="flex gap-2">
-          <a 
-            href={`/api/pedidos/${cotizacion.id}/pdf`} 
-            target="_blank"
-            className="btn-ghost border border-slate-300"
-          >
-            📄 Ver PDF
-          </a>
+          <BotonPdf pedidoId={cotizacion.id} />
         </div>
       </div>
 
@@ -55,11 +50,22 @@ export default async function AdminCotizacionDetallePage({ params }: { params: P
       </div>
 
       {/* Componente de selección de ítems */}
-      <ItemsSelector 
-        items={cotizacion.pedido_items} 
-        moneda={cotizacion.moneda} 
-        cotizacionId={cotizacion.id} 
-      />
+      {cotizacion.estado === 'cumplido' ? (
+        <div className="card text-sm text-slate-600">
+          Esta cotización ya fue convertida en pedido. Los ítems se pueden consultar en la lista de abajo.
+          <ul className="mt-2 list-disc ml-5">
+            {cotizacion.pedido_items.map((i: any) => (
+              <li key={i.id}>{i.sku_snapshot} — {i.nombre_snapshot} × {i.cantidad}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <ItemsSelector 
+          items={cotizacion.pedido_items} 
+          moneda={cotizacion.moneda} 
+          cotizacionId={cotizacion.id} 
+        />
+      )}
 
       {/* Totales de la cotización original */}
       <div className="card">

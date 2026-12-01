@@ -50,7 +50,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
                 <img src={logoDistribuidor} alt="Distribuidor" className="h-12 w-auto object-contain" />
               </>
             )}
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider hidden sm:block mt-1">Distribuidor</span>
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider hidden sm:block mt-1">{esVendedor ? 'Vendedor' : 'Distribuidor'}</span>
           </Link>
           
           <nav className="flex gap-4 text-sm items-center">

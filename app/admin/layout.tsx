@@ -18,7 +18,8 @@ const links: [string, string][] = [
   ['Pedidos', '/admin/pedidos'],
   ['Cotizaciones', '/admin/cotizaciones'],
   ['Versiones', '/admin/versiones'],
-  ['Catálogos', '/admin/catalogos']
+  ['Catálogos PDF', '/admin/catalogos-tecnicos'],
+  ['Datos de Herramientas', '/admin/catalogos']
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
