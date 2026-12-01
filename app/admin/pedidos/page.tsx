@@ -28,6 +28,7 @@ export default async function AdminPedidosPage({
     .select('*, clientes(email, profiles(nombre)), vendedores(nombre)')
     .eq('tipo_documento', 'pedido')
     .in('cliente_id', idsDirectos) // <-- FILTRO CLAVE
+    .eq('es_eventual', false)
     .order('created_at', { ascending: false })
     .limit(100);
 

@@ -74,11 +74,12 @@ export async function GET(
 
   // 2. Traer datos del distribuidor (si el cliente tiene uno)
   let distribuidor = null;
-  if (pedido.clientes?.distribuidor_id) {
+  const distId = pedido.es_eventual ? pedido.eventual_distribuidor_id : pedido.clientes?.distribuidor_id;
+  if (distId) {
     const { data: dist } = await admin
       .from('clientes')
       .select('email, telefono, profiles(nombre), logo_url')
-      .eq('id', pedido.clientes.distribuidor_id)
+      .eq('id', distId)
       .single();
     distribuidor = dist;
   }
@@ -128,8 +129,13 @@ export async function GET(
   doc.text('Datos del Cliente', 14, 70 + offsetY);
   doc.setFontSize(10);
   doc.setTextColor(100);
-  doc.text(`Nombre: ${uno(pedido.clientes?.profiles)?.nombre || '—'}`, 14, 76 + offsetY);
-  doc.text(`Email: ${pedido.clientes?.email || '—'}`, 14, 82 + offsetY);
+  if (pedido.es_eventual) {
+    doc.text(`Nombre: ${pedido.cliente_eventual_nombre || '—'} (cliente eventual)`, 14, 76 + offsetY);
+    doc.text(`Contacto: ${pedido.cliente_eventual_contacto || '—'}`, 14, 82 + offsetY);
+  } else {
+    doc.text(`Nombre: ${uno(pedido.clientes?.profiles)?.nombre || '—'}`, 14, 76 + offsetY);
+    doc.text(`Email: ${pedido.clientes?.email || '—'}`, 14, 82 + offsetY);
+  }
   if (uno(pedido.vendedores)?.nombre) doc.text(`Vendedor: ${uno(pedido.vendedores).nombre}`, 14, 88 + offsetY);
 
   // Datos del Distribuidor (si aplica)

@@ -18,6 +18,8 @@ export default function CarritoPage() {
   const [clientes, setClientes] = useState<any[]>([]);
   const [modalCotizar, setModalCotizar] = useState(false);
   const [clienteSeleccionado, setClienteSeleccionado] = useState<string>('');
+  const [modo, setModo] = useState<'existente' | 'eventual'>('existente');
+  const [eventual, setEventual] = useState({ nombre: '', contacto: '', descuento_pct: 0 });
   const [perfil, setPerfil] = useState<any>(null);
 
   const itemsArs = items.filter(i => i.moneda === 'ARS');
@@ -70,10 +72,7 @@ export default function CarritoPage() {
 
   function abrirModalCotizar() {
     if (perfil?.rol === 'vendedor' || perfil?.rol === 'distribuidor') {
-      if (clientes.length === 0) {
-        alert('No tenés clientes asignados para cotizar.');
-        return;
-      }
+      setModo(clientes.length === 0 ? 'eventual' : 'existente');
       setModalCotizar(true);
     } else {
       generarCotizacion();
@@ -85,7 +84,15 @@ export default function CarritoPage() {
     setCotizando(true);
     
     const payload: any = { items, tipo_documento: 'cotizacion' };
-    if (clienteSeleccionado) payload.cliente_id = clienteSeleccionado;
+    if (modo === 'eventual') {
+      payload.eventual = {
+        nombre: eventual.nombre,
+        contacto: eventual.contacto,
+        descuento_pct: eventual.descuento_pct,
+      };
+    } else if (clienteSeleccionado) {
+      payload.cliente_id = clienteSeleccionado;
+    }
 
     try {
       const res = await fetch('/api/pedidos', { 
@@ -229,27 +236,63 @@ export default function CarritoPage() {
       {modalCotizar && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg p-6 w-full max-w-md space-y-4 shadow-xl">
-            <h2 className="text-lg font-semibold">Seleccionar Cliente</h2>
-            <p className="text-sm text-slate-500">¿Para qué cliente estás cotizando?</p>
-            
-            <select 
-              className="input" 
-              value={clienteSeleccionado} 
-              onChange={(e) => setClienteSeleccionado(e.target.value)}
-            >
-              <option value="">— Seleccionar Cliente —</option>
-              {clientes.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.profiles?.nombre || 'Sin nombre'} ({c.email}) - {c.descuento_pct}% Dto
-                </option>
-              ))}
-            </select>
+            <h2 className="text-lg font-semibold">¿Para quién cotizás?</h2>
+
+            <div className="flex gap-2 text-sm">
+              <button type="button" onClick={() => setModo('existente')}
+                className={`flex-1 py-2 rounded border ${modo === 'existente' ? 'bg-brand text-white border-brand' : 'bg-white'}`}>
+                Cliente existente
+              </button>
+              <button type="button" onClick={() => setModo('eventual')}
+                className={`flex-1 py-2 rounded border ${modo === 'eventual' ? 'bg-brand text-white border-brand' : 'bg-white'}`}>
+                Cliente eventual
+              </button>
+            </div>
+
+            {modo === 'existente' ? (
+              <>
+                <select
+                  className="input"
+                  value={clienteSeleccionado}
+                  onChange={(e) => setClienteSeleccionado(e.target.value)}
+                >
+                  <option value="">— Seleccionar Cliente —</option>
+                  {clientes.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.profiles?.nombre || 'Sin nombre'} ({c.email}) - {c.descuento_pct}% Dto
+                    </option>
+                  ))}
+                </select>
+                {clientes.length === 0 && (
+                  <p className="text-xs text-slate-500">No tenés clientes asignados. Podés cotizar a un cliente eventual.</p>
+                )}
+              </>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="text-sm font-medium">Nombre del cliente</label>
+                  <input className="input" value={eventual.nombre}
+                         onChange={e => setEventual({ ...eventual, nombre: e.target.value })} />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Contacto (opcional)</label>
+                  <input className="input" placeholder="Teléfono o email" value={eventual.contacto}
+                         onChange={e => setEventual({ ...eventual, contacto: e.target.value })} />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Descuento (%)</label>
+                  <input className="input" type="number" min="0" max="100" step="0.5" value={eventual.descuento_pct}
+                         onChange={e => setEventual({ ...eventual, descuento_pct: Number(e.target.value) })} />
+                  <p className="text-xs text-slate-500 mt-1">No puede superar el descuento del distribuidor.</p>
+                </div>
+              </div>
+            )}
 
             <div className="flex justify-end gap-2 pt-4">
               <button onClick={() => setModalCotizar(false)} className="btn-ghost">Cancelar</button>
               <button 
                 onClick={generarCotizacion} 
-                disabled={!clienteSeleccionado || cotizando} 
+                disabled={(modo === 'existente' ? !clienteSeleccionado : !eventual.nombre.trim()) || cotizando} 
                 className="btn-primary"
               >
                 {cotizando ? 'Generando...' : 'Generar Cotización'}

@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { formatMoney } from '@/lib/utils';
 import Link from 'next/link';
-import { getActor, clientesGestionados } from '@/lib/authz';
+import { getActor, clientesGestionados, filtroDocumentosGestionados } from '@/lib/authz';
 import { generarPedidoDesdeCotizacion, marcarCumplido } from './actions'; // <-- IMPORT ARRIBA
 
 export default async function DistribuidorCotizacionesPage() {
@@ -15,12 +15,15 @@ export default async function DistribuidorCotizacionesPage() {
   const actor = await getActor();
   const ids = actor ? (await clientesGestionados(actor)) ?? [] : [];
 
-  const { data: cotizaciones } = await admin
-    .from('pedidos')
-    .select('*, clientes(email, profiles(nombre))')
-    .eq('tipo_documento', 'cotizacion')
-    .in('cliente_id', ids)
-    .order('created_at', { ascending: false });
+  const filtro = actor ? await filtroDocumentosGestionados(actor, ids) : null;
+  const { data: cotizaciones } = filtro
+    ? await admin
+        .from('pedidos')
+        .select('*, clientes(email, profiles(nombre))')
+        .eq('tipo_documento', 'cotizacion')
+        .or(filtro)
+        .order('created_at', { ascending: false })
+    : { data: [] as any[] };
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
@@ -44,7 +47,7 @@ export default async function DistribuidorCotizacionesPage() {
               <tr key={c.id} className="border-t border-slate-100">
                 <td className="py-2 font-mono text-xs">#{c.numero}</td>
                 <td>{new Date(c.created_at).toLocaleDateString('es-AR')}</td>
-                <td>{(Array.isArray(c.clientes?.profiles) ? c.clientes?.profiles[0]?.nombre : c.clientes?.profiles?.nombre) || c.clientes?.email}</td>
+                <td>{c.es_eventual ? <>{c.cliente_eventual_nombre} <span className="text-xs text-slate-400">(eventual)</span></> : (Array.isArray(c.clientes?.profiles) ? c.clientes?.profiles[0]?.nombre : c.clientes?.profiles?.nombre) || c.clientes?.email}</td>
                 <td>{c.moneda}</td>
                 <td className="text-right font-medium">{formatMoney(c.total, c.moneda)}</td>
                 <td>

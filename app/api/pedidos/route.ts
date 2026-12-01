@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getActor, puedeActuarSobreCliente } from '@/lib/authz';
+import { getActor, puedeActuarSobreCliente, alcanceVendedor } from '@/lib/authz';
 import { linkWhatsApp } from '@/lib/whatsapp';
 import type { ResultadoCalculo } from '@/lib/types';
 
@@ -12,16 +12,49 @@ export async function POST(req: Request) {
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
   const user = actor.user;
 
-  const { items, notas, tipo_documento, cliente_id } = await req.json();
+  const { items, notas, tipo_documento, cliente_id, eventual } = await req.json();
   
   if (!Array.isArray(items) || items.length === 0)
     return NextResponse.json({ error: 'Sin items' }, { status: 400 });
 
   const esCotizacion = tipo_documento === 'cotizacion';
 
+  // Cliente eventual (sin usuario): solo cotizaciones, solo distribuidor o su equipo,
+  // con nombre y descuento escritos a mano (sin superar el descuento del distribuidor).
+  let ev: { nombre: string; contacto: string | null; pct: number; distribuidorId: string; fichaId: string | null } | null = null;
+  if (eventual) {
+    if (!esCotizacion)
+      return NextResponse.json({ error: 'Los clientes eventuales solo admiten cotizaciones' }, { status: 400 });
+
+    let distribuidorId: string | null = null;
+    let fichaId: string | null = null;
+    if (actor.rol === 'distribuidor' && actor.activo) {
+      distribuidorId = user.id;
+    } else {
+      const alc = await alcanceVendedor(actor);
+      if (alc) { distribuidorId = alc.distribuidorId; fichaId = alc.fichaId; }
+    }
+    if (!distribuidorId) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
+
+    const nombre = String(eventual.nombre ?? '').trim().slice(0, 120);
+    if (!nombre) return NextResponse.json({ error: 'Falta el nombre del cliente' }, { status: 400 });
+    const contacto = String(eventual.contacto ?? '').trim().slice(0, 160) || null;
+    const pct = Number(eventual.descuento_pct ?? 0);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100)
+      return NextResponse.json({ error: 'Descuento inválido' }, { status: 400 });
+
+    const { data: dist } = await admin.from('clientes').select('descuento_pct').eq('id', distribuidorId).single();
+    const tope = Number(dist?.descuento_pct ?? 0);
+    if (pct > tope)
+      return NextResponse.json({ error: `El descuento no puede superar el del distribuidor (${tope}%)` }, { status: 400 });
+
+    ev = { nombre, contacto, pct, distribuidorId, fichaId };
+  }
+
   // Si viene un cliente_id (vendedor/distribuidor cotizando), usamos ese cliente.
   // Si no, usamos el usuario logueado (cliente normal).
-  const clienteFinalId = cliente_id || user.id;
+  // En un cliente eventual el documento queda a nombre de quien lo crea.
+  const clienteFinalId = ev ? user.id : (cliente_id || user.id);
 
   // Solo puede cotizar/pedir para sí mismo o para clientes de su red o equipo
   if (!(await puedeActuarSobreCliente(actor, clienteFinalId)))
@@ -73,12 +106,24 @@ export async function POST(req: Request) {
       p_cliente_id: clienteFinalId, p_items: porMoneda[m]
     });
     if (errCalc) return NextResponse.json({ error: errCalc.message }, { status: 400 });
-    const c = calc as ResultadoCalculo;
+    let c = calc as ResultadoCalculo;
+
+    // Cliente eventual: se reemplaza el descuento del cliente por el escrito a mano
+    // (los descuentos por cantidad siguen las reglas de quien cotiza).
+    if (ev) {
+      const r2 = (n: number) => Math.round(n * 100) / 100;
+      const bruto = c.subtotal_neto_bruto;
+      const montoDto = r2(bruto * ev.pct / 100);
+      const final = r2(bruto - montoDto);
+      const iva = r2(c.items.reduce(
+        (acc, i) => acc + r2(i.subtotal_neto_linea * (1 - ev!.pct / 100) * (i.iva_pct_snapshot / 100)), 0));
+      c = { ...c, descuento_cliente_monto: montoDto, subtotal_neto_final: final, iva_monto: iva, total: r2(final + iva) };
+    }
 
     // Insertar el pedido/cotización
     const { data: pedido, error: errPed } = await admin.from('pedidos').insert({
       cliente_id: clienteFinalId,
-      vendedor_id: cliente.vendedor_id,
+      vendedor_id: ev ? ev.fichaId : cliente.vendedor_id,
       moneda: m,
       estado: esCotizacion ? 'borrador' : 'pendiente',
       tipo_documento: esCotizacion ? 'cotizacion' : 'pedido',
@@ -90,7 +135,12 @@ export async function POST(req: Request) {
       notas: notas ?? null,
       version_lista: versionActual,
       fecha_vencimiento: fechaVencimiento,
-      creado_por: user.id // <-- NUEVO CAMPO (quién lo creó)
+      creado_por: user.id, // quién lo creó
+      es_eventual: !!ev,
+      cliente_eventual_nombre: ev?.nombre ?? null,
+      cliente_eventual_contacto: ev?.contacto ?? null,
+      descuento_eventual_pct: ev ? ev.pct : null,
+      eventual_distribuidor_id: ev?.distribuidorId ?? null,
     }).select('id, numero').single();
     
     if (errPed) return NextResponse.json({ error: errPed.message }, { status: 500 });

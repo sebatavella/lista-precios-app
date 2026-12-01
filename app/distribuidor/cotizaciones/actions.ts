@@ -29,7 +29,13 @@ export async function generarPedidoDesdeCotizacion(cotizacionId: string) {
     iva_monto: cot.iva_monto,
     total: cot.total,
     notas: `Generado desde cotización #${cot.numero}`,
-    version_lista: cot.version_lista
+    version_lista: cot.version_lista,
+    creado_por: cot.creado_por,
+    es_eventual: cot.es_eventual,
+    cliente_eventual_nombre: cot.cliente_eventual_nombre,
+    cliente_eventual_contacto: cot.cliente_eventual_contacto,
+    descuento_eventual_pct: cot.descuento_eventual_pct,
+    eventual_distribuidor_id: cot.eventual_distribuidor_id,
   }).select('id').single();
 
   if (error) throw new Error(error.message);
@@ -62,4 +68,22 @@ export async function marcarCumplido(cotizacionId: string) {
   const admin = createAdminClient();
   await admin.from('pedidos').update({ estado: 'cumplido' }).eq('id', cotizacionId);
   revalidatePath('/distribuidor/cotizaciones');
+}
+
+// Un cliente eventual no tiene usuario para confirmar: lo confirma quien cotizó
+// después de hablar con el cliente.
+export async function confirmarCotizacionEventual(cotizacionId: string) {
+  await requireDistribuidorDelPedido(cotizacionId);
+  const admin = createAdminClient();
+  const { data: cot } = await admin
+    .from('pedidos').select('es_eventual, estado, fecha_vencimiento').eq('id', cotizacionId).single();
+  if (!cot?.es_eventual) throw new Error('Esta cotización no es de un cliente eventual');
+  if (cot.estado !== 'borrador') throw new Error('Solo se puede confirmar una cotización en borrador');
+  if (cot.fecha_vencimiento && new Date(cot.fecha_vencimiento) < new Date()) {
+    await admin.from('pedidos').update({ estado: 'caducado' }).eq('id', cotizacionId);
+    throw new Error('Esta cotización ha caducado.');
+  }
+  await admin.from('pedidos').update({ estado: 'confirmada' }).eq('id', cotizacionId);
+  revalidatePath('/distribuidor/cotizaciones');
+  revalidatePath(`/distribuidor/cotizaciones/${cotizacionId}`);
 }

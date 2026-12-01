@@ -24,6 +24,7 @@ export default async function AdminCotizacionesPage() {
     .select('*, clientes(email, profiles(nombre)), vendedores(nombre)')
     .eq('tipo_documento', 'cotizacion')
     .in('cliente_id', idsDirectos)
+    .eq('es_eventual', false)
     .order('created_at', { ascending: false });
 
   return (

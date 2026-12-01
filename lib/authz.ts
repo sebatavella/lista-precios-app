@@ -112,6 +112,44 @@ export async function clientesGestionados(actor: Actor): Promise<string[] | null
   return [];
 }
 
+// ---------------------------------------------------------------------
+// Cotizaciones a clientes eventuales (sin usuario): las crea un distribuidor
+// o un vendedor de su equipo y quedan atadas al distribuidor.
+// ---------------------------------------------------------------------
+type EventualInfo = { es_eventual: boolean; eventual_distribuidor_id: string | null; creado_por: string | null };
+
+async function eventualDe(pedidoId: string): Promise<EventualInfo | null> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from('pedidos').select('es_eventual, eventual_distribuidor_id, creado_por').eq('id', pedidoId).maybeSingle();
+  return (data as EventualInfo | null) ?? null;
+}
+
+function eventualEnAlcance(actor: Actor, alc: AlcanceVendedor | null, e: EventualInfo | null) {
+  if (!e || !e.es_eventual || !e.eventual_distribuidor_id) return false;
+  if (actor.rol === 'distribuidor') return e.eventual_distribuidor_id === actor.user.id;
+  if (alc) return e.eventual_distribuidor_id === alc.distribuidorId && (alc.veTodos || e.creado_por === actor.user.id);
+  return false;
+}
+
+// Filtro (sintaxis .or de PostgREST) con las cotizaciones que el actor gestiona:
+// las de sus clientes + las de clientes eventuales que le corresponden.
+export async function filtroDocumentosGestionados(actor: Actor, idsClientes: string[]): Promise<string | null> {
+  const partes: string[] = [];
+  if (idsClientes.length > 0) partes.push(`cliente_id.in.(${idsClientes.join(',')})`);
+  if (actor.rol === 'distribuidor') {
+    partes.push(`eventual_distribuidor_id.eq.${actor.user.id}`);
+  } else {
+    const alc = await alcanceVendedor(actor);
+    if (alc) {
+      partes.push(alc.veTodos
+        ? `eventual_distribuidor_id.eq.${alc.distribuidorId}`
+        : `and(es_eventual.eq.true,creado_por.eq.${actor.user.id})`);
+    }
+  }
+  return partes.length ? partes.join(',') : null;
+}
+
 // Puede crear cotizaciones / pedidos a nombre de este cliente.
 export async function puedeActuarSobreCliente(actor: Actor, clienteId: string) {
   if (esStaff(actor)) return true;
@@ -131,7 +169,9 @@ export async function puedeAccederAlPedido(actor: Actor, pedidoId: string) {
   if (!dueno) return false;
   if (dueno.id === actor.user.id) return true;
   if (actor.empresaId && dueno.empresa_id === actor.empresaId) return true;
-  if (clienteEnAlcance(actor, await alcanceVendedor(actor), dueno)) return true;
+  const alc = await alcanceVendedor(actor);
+  if (clienteEnAlcance(actor, alc, dueno)) return true;
+  if (eventualEnAlcance(actor, alc, await eventualDe(pedidoId))) return true;
   return false;
 }
 
@@ -149,8 +189,10 @@ export async function requireDistribuidorDelPedido(pedidoId: string) {
   if (!actor) throw new Error('No autenticado');
   if (esStaff(actor)) return actor;
   const dueno = await duenoDe(pedidoId);
-  if (!actor.activo || !dueno || !clienteEnAlcance(actor, await alcanceVendedor(actor), dueno)) {
-    throw new Error('Documento no encontrado');
-  }
+  const alc = await alcanceVendedor(actor);
+  const ok = !!actor.activo && !!dueno && (
+    clienteEnAlcance(actor, alc, dueno) || eventualEnAlcance(actor, alc, await eventualDe(pedidoId))
+  );
+  if (!ok) throw new Error('Documento no encontrado');
   return actor;
 }
