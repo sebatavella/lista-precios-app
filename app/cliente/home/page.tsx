@@ -14,16 +14,38 @@ export default async function ClienteHomePage() {
 
   // Novedades y WhatsApp: se leen en el servidor (el admin las carga desde Admin > Novedades)
   const admin = createAdminClient();
-  const [{ data: novedades }, { data: cfgWa }, { data: cli }] = await Promise.all([
+  const [{ data: novedades }, { data: cfgWa }, { data: prof }, { data: cli }] = await Promise.all([
     admin.from('novedades').select('id, tipo, titulo, texto').eq('activo', true).order('created_at', { ascending: false }).limit(6),
     admin.from('config').select('value').eq('key', 'whatsapp_contacto').maybeSingle(),
-    admin.from('clientes').select('vendedor_id').eq('id', user?.id ?? '').maybeSingle(),
+    admin.from('profiles').select('rol').eq('id', user?.id ?? '').maybeSingle(),
+    admin.from('clientes').select('vendedor_id, distribuidor_id, empresa_id').eq('id', user?.id ?? '').maybeSingle(),
   ]);
-  let waNum = String(cfgWa?.value ?? '').replace(/\D/g, '');
-  if (cli?.vendedor_id) {
-    const { data: v } = await admin.from('vendedores').select('telefono_whatsapp').eq('id', cli.vendedor_id).maybeSingle();
-    const n = String(v?.telefono_whatsapp ?? '').replace(/\D/g, '');
-    if (n) waNum = n;
+  const soloDigitos = (v: any) => String(v ?? '').replace(/\D/g, '');
+
+  // WhatsApp a mostrar:
+  //  - distribuidores y vendedores (del panel): el principal de Hydrom
+  //  - clientes: el de su vendedor; si no tiene, el principal de quien los atiende
+  //    (su distribuidor, o Hydrom si son clientes directos)
+  let waNum = soloDigitos(cfgWa?.value);
+  const esPanel = prof?.rol === 'distribuidor' || prof?.rol === 'vendedor';
+  if (!esPanel && cli) {
+    // Un empleado de una empresa cliente hereda el distribuidor de su empresa
+    let distId: string | null = cli.distribuidor_id ?? null;
+    if (!distId && cli.empresa_id && cli.empresa_id !== user?.id) {
+      const { data: emp } = await admin.from('clientes').select('distribuidor_id').eq('id', cli.empresa_id).maybeSingle();
+      distId = emp?.distribuidor_id ?? null;
+    }
+    let numVendedor = '';
+    if (cli.vendedor_id) {
+      const { data: v } = await admin.from('vendedores').select('telefono_whatsapp').eq('id', cli.vendedor_id).maybeSingle();
+      numVendedor = soloDigitos(v?.telefono_whatsapp);
+    }
+    if (numVendedor) waNum = numVendedor;
+    else if (distId) {
+      const { data: d } = await admin.from('clientes').select('telefono').eq('id', distId).maybeSingle();
+      const numDist = soloDigitos(d?.telefono);
+      if (numDist) waNum = numDist;
+    }
   }
 
   return (

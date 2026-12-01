@@ -108,7 +108,7 @@ export default function ConfiguracionDistribuidor() {
         </div>
 
         <div>
-          <label className="text-sm font-medium">Teléfono (aparece en tus cotizaciones y pedidos)</label>
+          <label className="text-sm font-medium">Teléfono / WhatsApp principal (aparece en tus cotizaciones y pedidos, y es el WhatsApp que ven tus clientes que no tienen vendedor asignado). Con código de país, ej: 5493511234567</label>
           <div className="flex gap-2 mt-2">
             <input type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="Ej: 351 1234567" className="input flex-1" />
             <button onClick={guardarTelefono} disabled={guardandoTel} className="btn-primary">
