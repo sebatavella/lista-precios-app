@@ -94,6 +94,11 @@ export default function CarritoPage() {
       payload.cliente_id = clienteSeleccionado;
     }
 
+    // La pestaña del PDF se abre ahora, en el momento del clic: si se abriera después de
+    // esperar al servidor, el navegador la bloquearía como ventana emergente.
+    const pestana = window.open('', '_blank');
+    const esEquipo = perfil?.rol === 'distribuidor' || perfil?.rol === 'vendedor';
+
     try {
       const res = await fetch('/api/pedidos', { 
         method: 'POST', 
@@ -103,6 +108,7 @@ export default function CarritoPage() {
       const json = await res.json();
       
       if (!res.ok) { 
+        pestana?.close();
         alert('Error al generar la cotización: ' + json.error); 
         setCotizando(false); 
         return; 
@@ -110,20 +116,27 @@ export default function CarritoPage() {
       
       limpiar();
       setModalCotizar(false);
-      
-      // ABRIR EL PDF EN UNA NUEVA PESTAÑA
-      if (json.pedidos.length > 0 && json.pedidos[0].link) {
-        window.open(json.pedidos[0].link, '_blank');
+
+      const primera = json.pedidos?.[0];
+      if (primera?.link) {
+        // ABRIR EL PDF EN LA PESTAÑA NUEVA
+        if (pestana) pestana.location.href = primera.link;
+        else window.open(primera.link, '_blank');
+      } else {
+        pestana?.close();
+        alert('La cotización se creó, pero no se pudo generar el PDF. Podés abrirlo desde el detalle de la cotización.');
+        if (esEquipo && primera?.id) { router.push(`/distribuidor/cotizaciones/${primera.id}`); return; }
       }
       
       // REDIRECCIÓN SEGÚN EL ROL
-      if (perfil?.rol === 'distribuidor' || perfil?.rol === 'vendedor') {
+      if (esEquipo) {
         router.push('/distribuidor/cotizaciones'); // Va al panel de distribuidor
       } else {
         router.push('/cliente/mis-pedidos'); // Va a Mis Pedidos (cliente)
       }
       
     } catch (e) { 
+      pestana?.close();
       alert('Error de conexión'); 
       setCotizando(false); 
     }

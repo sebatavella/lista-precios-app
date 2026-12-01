@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     if (p) porMoneda[p.moneda as 'ARS' | 'USD'].push(it);
   }
 
-  const pedidosCreados: Array<{ numero: number; link: string; moneda: string }> = [];
+  const pedidosCreados: Array<{ id: string; numero: number; link: string; moneda: string }> = [];
 
   // 4. Calcular fecha de vencimiento para cotizaciones (15 días)
   const fechaVencimiento = esCotizacion 
@@ -181,11 +181,11 @@ export async function POST(req: Request) {
     }
 
     if (esCotizacion) {
-      pedidosCreados.push({ numero: pedido.numero, link: pdfUrl, moneda: m });
+      pedidosCreados.push({ id: pedido.id, numero: pedido.numero, link: pdfUrl, moneda: m });
     } else {
       const mensaje = `Hola, te envío el detalle del Pedido #${pedido.numero} (${m}).\n\nPodés descargar el PDF acá: ${pdfUrl}\n\n_Pedido sujeto a confirmación de stock._`;
       const link = linkWhatsApp(telefonoVendedor, mensaje);
-      pedidosCreados.push({ numero: pedido.numero, link, moneda: m });
+      pedidosCreados.push({ id: pedido.id, numero: pedido.numero, link, moneda: m });
     }
   }
 
