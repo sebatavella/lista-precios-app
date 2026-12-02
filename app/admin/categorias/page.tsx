@@ -5,7 +5,7 @@ export default async function CategoriasPage() {
   const supabase = await createClient();
   const { data } = await supabase
     .from('categorias')
-    .select('id, nombre, parent_id, orden, imagen_url, color')
+    .select('id, nombre, parent_id, orden, imagen_url, color, configurador')
     .order('orden')
     .order('nombre');
 

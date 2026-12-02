@@ -1,5 +1,5 @@
 export type Moneda = 'ARS' | 'USD';
-export type Rol = 'admin' | 'supervisor' | 'vendedor' | 'cliente';
+export type Rol = 'admin' | 'supervisor' | 'ingenieria' | 'vendedor' | 'cliente';
 export type EstadoPedido = 'pendiente' | 'confirmado' | 'rechazado' | 'entregado';
 
 export interface Producto {

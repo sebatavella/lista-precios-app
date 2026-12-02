@@ -5,48 +5,15 @@ import { createClient } from '@/lib/supabase/client';
 import { useCarrito } from '@/lib/carrito';
 import { formatMoney } from '@/lib/utils';
 import BotonVolver from '../components/BotonVolver';
+import SolicitarCodigo from '../components/SolicitarCodigo';
+import { VCE40, codigoVCE } from '@/lib/codificador';
 
-// --- DATOS ---
-const tapasEntrada = [
-  { id: 'AL', label: 'Con Alivio' },
-  { id: 'RE12', label: 'Ret. Eléctrica 12V' },
-  { id: 'RE24', label: 'Ret. Eléctrica 24V' },
-  { id: 'VR12', label: 'Venteo/Reg 12V' },
-  { id: 'VR24', label: 'Venteo/Reg 24V' },
-  { id: 'RN12', label: 'Ret. Normal/Reg 12V' },
-  { id: 'RN24', label: 'Ret. Normal/Reg 24V' },
-];
-
-const tiposComando = [
-  { id: 'M', label: 'Manual' },
-  { id: 'ME', label: 'Manual-Eléctrico' },
-  { id: 'E', label: 'Eléctrico' }
-];
-
-const voltajes = ['12V', '24V', '220V'];
-
-const tiposCuerpo = [
-  { id: 'PAT', label: 'PaT' },
-  { id: 'CC', label: 'Centro Cerrado' },
-  { id: 'CA', label: 'Centro Abierto' },
-  { id: 'SE', label: 'Simple Efecto' }
-];
-
-const adicionales = [
-  { id: 'SIN', label: 'Sin' },
-  { id: 'REG_AB', label: 'Reg. caudal AyB' },
-  { id: 'REG_A', label: 'Reg. caudal A' },
-  { id: 'REG_B', label: 'Reg. caudal B' },
-  { id: 'RET_AB', label: 'Ret. pilotada AyB' },
-  { id: 'RET_A', label: 'Ret. pilotada A' },
-  { id: 'RET_B', label: 'Ret. pilotada B' },
-  { id: 'ALIV_AB', label: 'Alivio AyB' },
-  { id: 'ALIV_A', label: 'Alivio A' },
-  { id: 'ALIV_B', label: 'Alivio B' },
-  { id: 'CONTRA_AB', label: 'Contrabalanceo AyB' },
-  { id: 'CONTRA_A', label: 'Contrabalanceo A' },
-  { id: 'CONTRA_B', label: 'Contrabalanceo B' }
-];
+// Las opciones y el armado del código viven en lib/codificador.ts (misma fuente que el Codificador del panel)
+const tapasEntrada = VCE40.tapas;
+const tiposComando = VCE40.comandos;
+const voltajes = VCE40.voltajes;
+const tiposCuerpo = VCE40.cuerpos;
+const adicionales = VCE40.adicionales;
 
 export default function ConfiguradorVcePage() {
   const supabase = createClient();
@@ -69,17 +36,13 @@ export default function ConfiguradorVcePage() {
 
   useEffect(() => {
     if (cantCuerpos > 0) {
-      setCuerposConfig(Array(cantCuerpos).fill({ tipo: '', adicional: 'SIN' }));
+      setCuerposConfig(Array.from({ length: cantCuerpos }, () => ({ tipo: '', adicional: 'SIN' })));
       setCuerpoActual(0);
       setSubPaso('tipo');
     }
   }, [cantCuerpos]);
 
-  const armarCodigo = () => {
-    const cuerposStr = cuerposConfig.map(c => `${c.tipo}_${c.adicional}`).join('/');
-    const volStr = voltaje ? `_${voltaje}` : '';
-    return `VCE40-${tapaEntrada}-${tipoComando}${volStr}-${cantCuerpos}S-${cuerposStr}-STD`.toUpperCase();
-  };
+  const armarCodigo = () => codigoVCE({ tapa: tapaEntrada, comando: tipoComando, voltaje, cuerpos: cuerposConfig });
 
   const buscarProducto = async () => {
     setBuscando(true); setError(null);
@@ -87,7 +50,7 @@ export default function ConfiguradorVcePage() {
     const { data } = await supabase.from('productos').select('*').eq('codigo_configurador', codigo).eq('activo', true).single();
 
     if (data) setProducto(data);
-    else setError(`La combinación "${codigo}" no se encuentra en la lista de precios.`);
+    else setError(codigo);
     setBuscando(false);
   };
 
@@ -140,8 +103,8 @@ export default function ConfiguradorVcePage() {
       {paso === 3 && (
         <div className="card">
           <h2 className="text-lg font-semibold mb-4">3. Cantidad de Cuerpos</h2>
-          <div className="grid grid-cols-5 md:grid-cols-10 gap-2">
-            {Array.from({ length: 10 }, (_, i) => i + 1).map(n => (
+          <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
+            {Array.from({ length: VCE40.maxCuerpos }, (_, i) => i + 1).map(n => (
               <button key={n} onClick={() => { setCantCuerpos(n); setPaso(4); }} className="p-3 rounded-lg border-2 border-slate-200 hover:border-brand text-center font-semibold">
                 {n}
               </button>
@@ -154,11 +117,11 @@ export default function ConfiguradorVcePage() {
       {paso === 4 && (
         <div className="card">
           <h2 className="text-lg font-semibold mb-4">4. Tipo de Comando</h2>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {tiposComando.map(t => (
               <button key={t.id} onClick={() => { 
-                setTipoComando(t.id); 
-                if (t.id === 'M') setPaso(6); else setPaso(5);
+                setTipoComando(t.id);
+                if (!t.volt) { setVoltaje(''); setPaso(6); } else setPaso(5);
               }} className="p-4 rounded-lg border-2 border-slate-200 hover:border-brand text-center font-semibold">
                 {t.label}
               </button>
@@ -221,7 +184,7 @@ export default function ConfiguradorVcePage() {
           <button onClick={buscarProducto} disabled={buscando} className="btn-primary w-full py-3">
             {buscando ? 'Buscando...' : 'Buscar Precio y Disponibilidad'}
           </button>
-          {error && <div className="text-red-600 bg-red-50 p-3 rounded text-sm">{error}</div>}
+          {error && <SolicitarCodigo configurador="vce" codigo={error} />}
         </div>
       )}
 

@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/client';
 import { useCarrito } from '@/lib/carrito';
 import { formatMoney } from '@/lib/utils';
 import BotonVolver from '../components/BotonVolver';
+import SolicitarCodigo from '../components/SolicitarCodigo';
+import { COMBINACIONES_G1 } from '@/lib/bombas-g1';
 
 // Definimos las opciones basadas en el PDF
 const series = ['G1A', 'G1AE', 'BG1G1', 'BG2G1'];
@@ -14,6 +16,9 @@ const ejes = ['D', 'D1', 'E', 'E3', 'E10', 'E11', 'E14', 'F', 'F1', 'F3', 'F5', 
 const tomas = ['D1', 'F', 'F1', 'F4', 'F8', 'F10', 'F12', 'F19'];
 const cuerpos = ['F', 'J', 'L'];
 const tapas = ['H9', 'L', 'L1', 'LM', 'V', 'V3', 'V6', 'W', 'W4', 'W7', 'W8', 'W13', 'W15', 'W16', 'W17'];
+
+// Para la serie G1A solo se ofrecen combinaciones que existen en la tabla oficial de Ingeniería
+const unicos = (xs: string[]) => Array.from(new Set(xs)).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
 
 export default function ConfiguradorBombasPage() {
   const supabase = createClient();
@@ -27,6 +32,12 @@ export default function ConfiguradorBombasPage() {
   const [producto, setProducto] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [buscando, setBuscando] = useState(false);
+
+  const esG1A = seleccion.serie === 'G1A';
+  const opcEje = esG1A ? unicos(COMBINACIONES_G1.map(c => c[1])) : ejes;
+  const opcToma = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje).map(c => c[2])) : tomas;
+  const opcCuerpo = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje && c[2] === seleccion.toma).map(c => c[3])) : cuerpos;
+  const opcTapa = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje && c[2] === seleccion.toma && c[3] === seleccion.cuerpo).map(c => c[4])) : tapas;
 
   const armarCodigo = () => {
     return `${seleccion.serie}-${seleccion.giro}-${seleccion.caudal}-${seleccion.eje}-${seleccion.toma}-${seleccion.cuerpo}-${seleccion.tapa}`.toUpperCase();
@@ -47,7 +58,7 @@ export default function ConfiguradorBombasPage() {
     if (data) {
       setProducto(data);
     } else {
-      setError(`La combinación "${codigo}" no se encuentra en la lista de precios. Consultá con tu vendedor.`);
+      setError(codigo);
     }
     setBuscando(false);
   };
@@ -124,10 +135,10 @@ export default function ConfiguradorBombasPage() {
         {paso === 1 && <Selector opciones={series} campo="serie" titulo="1. Elegí la Serie" />}
         {paso === 2 && <Selector opciones={giros} campo="giro" titulo="2. Elegí el Giro" />}
         {paso === 3 && <Selector opciones={caudales} campo="caudal" titulo="3. Elegí el Caudal (L/min)" />}
-        {paso === 4 && <Selector opciones={ejes} campo="eje" titulo="4. Elegí el Tipo de Eje" />}
-        {paso === 5 && <Selector opciones={tomas} campo="toma" titulo="5. Elegí la Toma" />}
-        {paso === 6 && <Selector opciones={cuerpos} campo="cuerpo" titulo="6. Elegí el Tipo de Cuerpo" />}
-        {paso === 7 && <Selector opciones={tapas} campo="tapa" titulo="7. Elegí la Tapa Trasera" />}
+        {paso === 4 && <Selector opciones={opcEje} campo="eje" titulo="4. Elegí el Tipo de Eje" />}
+        {paso === 5 && <Selector opciones={opcToma} campo="toma" titulo="5. Elegí la Toma" />}
+        {paso === 6 && <Selector opciones={opcCuerpo} campo="cuerpo" titulo="6. Elegí el Tipo de Cuerpo" />}
+        {paso === 7 && <Selector opciones={opcTapa} campo="tapa" titulo="7. Elegí la Tapa Trasera" />}
 
         {paso > 1 && !producto && (
           <div className="mt-6 flex justify-start">
@@ -147,7 +158,7 @@ export default function ConfiguradorBombasPage() {
           <button onClick={buscarProducto} disabled={buscando} className="btn-primary w-full py-3">
             {buscando ? 'Buscando...' : 'Buscar Precio y Disponibilidad'}
           </button>
-          {error && <div className="text-red-600 bg-red-50 p-3 rounded text-sm">{error}</div>}
+          {error && <SolicitarCodigo configurador="bombas" codigo={error} />}
         </div>
       )}
 

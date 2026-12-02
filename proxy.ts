@@ -56,6 +56,29 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // Panel /admin: se controla acá, del lado del servidor, antes de que se arme ninguna pantalla.
+  // (El layout del panel es solo visual; no protege los datos.)
+  if (path === '/admin' || path.startsWith('/admin/')) {
+    const ir = (destino: string) => {
+      const url = request.nextUrl.clone();
+      url.pathname = destino;
+      url.search = '';
+      const redirect = NextResponse.redirect(url);
+      response.cookies.getAll().forEach(c => redirect.cookies.set(c));
+      return redirect;
+    };
+    if (!user) return ir('/login');
+    const { data: prof } = await supabase.from('profiles').select('rol').eq('id', user.id).maybeSingle();
+    const rol = prof?.rol;
+    if (rol === 'ingenieria') {
+      const permitidas = ['/admin/codificador', '/admin/productos/fotos', '/admin/catalogos-tecnicos', '/admin/catalogos'];
+      if (path === '/admin' || path === '/admin/') return ir('/admin/codificador');
+      if (!permitidas.some(r => path === r || path.startsWith(r + '/'))) return ir('/admin/codificador');
+    } else if (rol !== 'admin' && rol !== 'supervisor') {
+      return ir('/');
+    }
+  }
+
   return response;
 }
 

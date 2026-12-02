@@ -17,14 +17,19 @@ const links: [string, string][] = [
   ['Vendedores', '/admin/vendedores'],
   ['Pedidos', '/admin/pedidos'],
   ['Cotizaciones', '/admin/cotizaciones'],
+  ['Solicitudes', '/admin/solicitudes'],
+  ['Codificador', '/admin/codificador'],
   ['Versiones', '/admin/versiones'],
   ['Novedades', '/admin/novedades'],
   ['Catálogos PDF', '/admin/catalogos-tecnicos'],
   ['Datos de Herramientas', '/admin/catalogos']
 ];
 
+// Secciones de Ingeniería de producto
+const INGENIERIA = ['/admin/codificador', '/admin/productos/fotos', '/admin/catalogos-tecnicos', '/admin/catalogos'];
+
 // Secciones que el supervisor no ve (precios, descuentos, reglas)
-const SOLO_ADMIN = ['/admin/productos', '/admin/productos/importar', '/admin/reglas', '/admin/versiones'];
+const SOLO_ADMIN = ['/admin/productos', '/admin/productos/importar', '/admin/reglas', '/admin/versiones', '/admin/solicitudes'];
 const esSoloAdmin = (ruta: string) =>
   SOLO_ADMIN.some(r => ruta === r || ruta.startsWith(r + '/')) && !ruta.startsWith('/admin/productos/fotos');
 
@@ -35,6 +40,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const supabase = createClient();
   const [loading, setLoading] = useState(true);
   const [pendientes, setPendientes] = useState(0);
+  const [solicPend, setSolicPend] = useState(0);
   const [userName, setUserName] = useState('');
 
   useEffect(() => {
@@ -44,13 +50,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       if (!user) { router.replace('/login'); return; }
 
       const { data: profile } = await supabase.from('profiles').select('rol, nombre').eq('id', user.id).single();
-      if (profile?.rol !== 'admin' && profile?.rol !== 'supervisor') { router.replace('/'); return; }
+      if (!profile || !['admin', 'supervisor', 'ingenieria'].includes(profile.rol)) { router.replace('/'); return; }
       
       if (profile?.nombre) setUserName(profile.nombre);
       setRol(profile.rol);
 
-      const { count } = await supabase.from('pedidos').select('*', { count: 'exact', head: true }).eq('estado', 'pendiente').eq('tipo_documento', 'pedido');
+      const { count } = profile.rol === 'ingenieria' ? { count: 0 } : await supabase.from('pedidos').select('*', { count: 'exact', head: true }).eq('estado', 'pendiente').eq('tipo_documento', 'pedido');
       setPendientes(count || 0);
+      if (profile.rol === 'admin') {
+        const r = await fetch('/api/solicitudes-configurador/pendientes').then(x => x.ok ? x.json() : null).catch(() => null);
+        setSolicPend(r?.pendientes ?? 0);
+      }
       setLoading(false);
     };
     checkUser();
@@ -65,7 +75,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (!loading && esSupervisor && esSoloAdmin(pathname)) router.replace('/admin');
   }, [loading, esSupervisor, pathname]);
-  const linksVisibles = esSupervisor ? links.filter(([, href]) => !esSoloAdmin(href)) : links;
+  const esIngenieria = rol === 'ingenieria';
+  const linksVisibles = esIngenieria
+    ? links.filter(([, href]) => INGENIERIA.includes(href))
+    : esSupervisor ? links.filter(([, href]) => !esSoloAdmin(href)) : links;
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><p className="text-slate-500 animate-pulse">Verificando acceso...</p></div>;
 
@@ -74,7 +87,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <aside className="w-56 border-r border-slate-200 bg-white p-4 flex flex-col">
         <div className="mb-6">
           <Image src="/logo-hydrom.png" alt="Hydrom" width={140} height={50} className="object-contain" priority />
-          <p className="text-[10px] text-slate-400 uppercase tracking-wider mt-1">{esSupervisor ? 'Panel de Supervisión' : 'Panel de Administración'}</p>
+          <p className="text-[10px] text-slate-400 uppercase tracking-wider mt-1">{esIngenieria ? 'Ingeniería de producto' : esSupervisor ? 'Panel de Supervisión' : 'Panel de Administración'}</p>
         </div>
 
         <div className="space-y-1 flex-1">
@@ -82,6 +95,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Link key={href} href={href}
                   className="block rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-brand transition-colors flex justify-between items-center">
               <span>{label}</span>
+              {label === 'Solicitudes' && solicPend > 0 && (
+                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{solicPend}</span>
+              )}
               {label === 'Pedidos' && pendientes > 0 && (
                 <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{pendientes}</span>
               )}
@@ -96,8 +112,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             👤 Mi Perfil
           </Link>
           
-          {!esSupervisor && <a href="/api/respaldo" download className="block rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 text-center">💾 Copia de seguridad</a>}
-          {!esSupervisor && <a href="/api/export" download className="block rounded px-3 py-2 text-sm text-brand hover:bg-blue-50 border border-brand/20 font-medium text-center">
+          {!esSupervisor && !esIngenieria && <a href="/api/respaldo" download className="block rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 text-center">💾 Copia de seguridad</a>}
+          {!esSupervisor && !esIngenieria && <a href="/api/export" download className="block rounded px-3 py-2 text-sm text-brand hover:bg-blue-50 border border-brand/20 font-medium text-center">
             📥 Exportar a Excel
           </a>}
           <button onClick={handleLogout} className="w-full text-left rounded px-3 py-2 text-sm text-red-600 hover:bg-red-50 font-medium">

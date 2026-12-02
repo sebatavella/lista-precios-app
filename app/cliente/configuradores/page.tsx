@@ -1,13 +1,8 @@
 import Link from 'next/link';
 import BotonVolver from '../components/BotonVolver';
+import { CONFIGURADORES } from '@/lib/configuradores';
 
-const configuradores = [
-  { href: '/cliente/configurador-bombas', icon: '💧', titulo: 'Bombas a Engranaje', desc: 'G0, G1A, G1AE, G2B, etc.' },
-  { href: '/cliente/configurador-vcd', icon: '🎛️', titulo: 'Válvulas Monoblock VCD', desc: 'VCD 40, VCD 50, VCD 80.' },
-  { href: '/cliente/configurador-vce', icon: '⚡', titulo: 'Válvulas Modulares VCE', desc: 'VCE 40 con control eléctrico.' },
-  { href: '/cliente/configurador-vcm', icon: '⚙️', titulo: 'Válvulas Modulares VCM', desc: 'VCM 60 y VCM 120.' },
-  { href: '/cliente/configurador-cetop', icon: '🔌', titulo: 'Electroválvulas CETOP', desc: 'CETOP 3 y CETOP 5.' },
-];
+const configuradores = CONFIGURADORES;
 
 export default function ConfiguradoresPage() {
   return (

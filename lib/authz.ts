@@ -8,6 +8,8 @@ import { redirect } from 'next/navigation';
 // no tiene permiso. Usan la clave de servicio solo para LEER roles y relaciones.
 
 const STAFF = ['admin', 'supervisor'];
+// Roles que trabajan en la parte técnica (codificador, catálogos técnicos, herramientas, fotos)
+const TECNICO = ['admin', 'supervisor', 'ingenieria'];
 
 export type Actor = {
   user: User;
@@ -38,6 +40,16 @@ export async function getActor(): Promise<Actor | null> {
 
 export function esStaff(actor: Actor) {
   return !!actor.rol && STAFF.includes(actor.rol);
+}
+
+// Admin, supervisor o Ingeniería de producto.
+export function esTecnico(actor: Actor) {
+  return !!actor.rol && TECNICO.includes(actor.rol);
+}
+
+// Quién puede anular reservas del codificador y cargar varios SKU a la vez.
+export function puedeGestionarCodigos(actor: Actor) {
+  return actor.rol === 'admin' || actor.rol === 'ingenieria';
 }
 
 // Solo admin (el supervisor no entra).

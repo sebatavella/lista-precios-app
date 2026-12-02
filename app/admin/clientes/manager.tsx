@@ -234,6 +234,7 @@ export default function ClientesManager({
                   >
                     <option value="cliente">Cliente</option>
                     <option value="distribuidor">Distribuidor</option>
+                    <option value="ingenieria">Ingeniería de producto</option>
                     <option value="supervisor">Supervisor</option>
                     <option value="admin">Admin</option>
                   </select>}

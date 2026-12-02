@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import GrillaProductos from '../../../components/GrillaProductos';
 import { notFound } from 'next/navigation';
+import { configuradorPorKey } from '@/lib/configuradores';
 
 export default async function CategoriaPage({ 
   params,
@@ -22,6 +23,14 @@ export default async function CategoriaPage({
     .single();
   
   if (!cat) return notFound();
+
+  // El configurador se hereda de la categoría padre si esta no tiene uno propio
+  let cfgKey: string | null = cat.configurador ?? null;
+  if (!cfgKey && cat.parent_id) {
+    const { data: padre } = await supabase.from('categorias').select('configurador').eq('id', cat.parent_id).maybeSingle();
+    cfgKey = padre?.configurador ?? null;
+  }
+  const cfg = configuradorPorKey(cfgKey);
 
   const { data: subcats } = await supabase
     .from('categorias')
@@ -73,16 +82,18 @@ export default async function CategoriaPage({
         </div>
       )}
 
-      {/* BOTÓN DE CONFIGURADOR DE BOMBAS (si aplica) */}
-      <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg flex flex-col sm:flex-row justify-between items-center gap-4">
-        <div>
-          <h3 className="font-semibold text-brand text-lg">¿Necesitás una bomba a medida?</h3>
-          <p className="text-sm text-slate-600">Armá tu bomba paso a paso eligiendo serie, giro, eje, toma, cuerpo y tapa.</p>
+      {/* Configurador asociado a la categoría (se define en Admin > Categorías) */}
+      {cfg && (
+        <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg flex flex-col sm:flex-row justify-between items-center gap-4">
+          <div>
+            <h3 className="font-semibold text-brand text-lg">¿Necesitás una configuración a medida?</h3>
+            <p className="text-sm text-slate-600">{cfg.ctaDesc}</p>
+          </div>
+          <Link href={cfg.href} className="btn-primary bg-slate-800 hover:bg-slate-900 whitespace-nowrap flex items-center gap-2">
+            {cfg.cta}
+          </Link>
         </div>
-        <Link href="/cliente/configurador-bombas" className="btn-primary bg-slate-800 hover:bg-slate-900 whitespace-nowrap flex items-center gap-2">
-          🛠️ Configurar Bomba
-        </Link>
-      </div>
+      )}
 
       <div>
         <div className="flex justify-between items-center mb-3">

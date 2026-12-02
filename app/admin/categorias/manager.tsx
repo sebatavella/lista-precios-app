@@ -1,8 +1,17 @@
 'use client';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { CONFIGURADORES } from '@/lib/configuradores';
 
-export type Cat = { id: string; nombre: string; parent_id: string | null; orden: number; imagen_url: string | null; color: string | null };
+export type Cat = { id: string; nombre: string; parent_id: string | null; orden: number; imagen_url: string | null; color: string | null; configurador?: string | null };
+
+
+const SelectorConfigurador = ({ valor, onChange }: { valor?: string | null; onChange: (v: string | null) => void }) => (
+  <select className="input" value={valor ?? ''} onChange={e => onChange(e.target.value || null)} title="Configurador que se ofrece en esta categoría">
+    <option value="">Sin configurador</option>
+    {CONFIGURADORES.map(c => <option key={c.key} value={c.key}>{c.titulo}</option>)}
+  </select>
+);
 
 export default function CategoriasManager({ categoriasIniciales }: { categoriasIniciales: Cat[] }) {
   const supabase = createClient();
@@ -36,7 +45,7 @@ export default function CategoriasManager({ categoriasIniciales }: { categoriasI
   async function guardarEdicion() {
     if (!editando) return;
     const { error } = await supabase.from('categorias')
-      .update({ nombre: editando.nombre, parent_id: editando.parent_id, color: editando.color })
+      .update({ nombre: editando.nombre, parent_id: editando.parent_id, color: editando.color, configurador: editando.configurador || null })
       .eq('id', editando.id);
     if (error) return setError(error.message);
     setEditando(null);
@@ -107,6 +116,7 @@ export default function CategoriasManager({ categoriasIniciales }: { categoriasI
                   </div>
                   <div>
                     <span className="font-medium text-lg">{c.nombre}</span>
+                    {c.configurador && <span className="ml-2 text-[10px] bg-blue-50 text-brand px-1.5 py-0.5 rounded">🛠️ {c.configurador}</span>}
                     <div className="flex items-center gap-2 mt-1">
                       <label className="text-[10px] text-brand underline cursor-pointer">
                         {subiendo === c.id ? 'Subiendo...' : 'Cambiar foto'}
@@ -126,6 +136,7 @@ export default function CategoriasManager({ categoriasIniciales }: { categoriasI
                   <div className="flex gap-2 items-center">
                     <input className="input" value={editando.nombre} onChange={e => setEditando({ ...editando, nombre: e.target.value })} />
                     <input type="color" value={editando.color || '#1e40af'} onChange={e => setEditando({ ...editando, color: e.target.value })} className="h-8 w-12" />
+                    <SelectorConfigurador valor={editando.configurador} onChange={v => setEditando({ ...editando, configurador: v })} />
                     <button className="btn-primary" onClick={guardarEdicion}>Guardar</button>
                     <button className="btn-ghost" onClick={() => setEditando(null)}>Cancelar</button>
                   </div>
@@ -138,7 +149,7 @@ export default function CategoriasManager({ categoriasIniciales }: { categoriasI
                       <div className="w-8 h-8 bg-white rounded border flex-shrink-0 flex items-center justify-center overflow-hidden">
                         {h.imagen_url ? <img src={h.imagen_url} alt={h.nombre} className="object-cover w-full h-full" /> : <span className="text-[8px] text-slate-400">S/F</span>}
                       </div>
-                      <span className="font-medium flex-1">{h.nombre}</span>
+                      <span className="font-medium flex-1">{h.nombre}{h.configurador && <span className="ml-2 text-[10px] bg-blue-50 text-brand px-1.5 py-0.5 rounded">🛠️ {h.configurador}</span>}</span>
                       <div className="flex items-center gap-2">
                         <label className="text-[10px] text-brand underline cursor-pointer">
                           {subiendo === h.id ? '...' : 'Foto'}
@@ -153,6 +164,7 @@ export default function CategoriasManager({ categoriasIniciales }: { categoriasI
                       {editando?.id === h.id && (
                         <div className="flex gap-2 items-center basis-full">
                           <input className="input" value={editando.nombre} onChange={e => setEditando({ ...editando, nombre: e.target.value })} />
+                          <SelectorConfigurador valor={editando.configurador} onChange={v => setEditando({ ...editando, configurador: v })} />
                           <button className="btn-primary" onClick={guardarEdicion}>Guardar</button>
                           <button className="btn-ghost" onClick={() => setEditando(null)}>Cancelar</button>
                         </div>

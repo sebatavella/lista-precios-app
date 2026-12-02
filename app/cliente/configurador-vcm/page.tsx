@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useCarrito } from '@/lib/carrito';
 import { formatMoney } from '@/lib/utils';
 import BotonVolver from '../components/BotonVolver';
+import SolicitarCodigo from '../components/SolicitarCodigo';
 
 const modelos = [
   { id: 'VCM60', label: 'VCM 60' },
@@ -106,7 +107,7 @@ export default function ConfiguradorVcmPage() {
 
   useEffect(() => {
     if (cantCuerpos > 0) {
-      setCuerposConfig(Array(cantCuerpos).fill({ accionamiento: '', tipoCuerpo: '', detalle: '', vastago: '', centrado: '' }));
+      setCuerposConfig(Array.from({ length: cantCuerpos }, () => ({ accionamiento: '', tipoCuerpo: '', detalle: '', vastago: '', centrado: '' })));
       setCuerpoActual(0);
       setSubPaso('accionamiento');
     }
@@ -130,7 +131,7 @@ export default function ConfiguradorVcmPage() {
     const { data } = await supabase.from('productos').select('*').eq('codigo_configurador', codigo).eq('activo', true).single();
 
     if (data) setProducto(data);
-    else setError(`La combinación "${codigo}" no se encuentra en la lista.`);
+    else setError(codigo);
     setBuscando(false);
   };
 
@@ -289,7 +290,7 @@ export default function ConfiguradorVcmPage() {
           <button onClick={buscarProducto} disabled={buscando} className="btn-primary w-full py-3">
             {buscando ? 'Buscando...' : 'Buscar Precio y Disponibilidad'}
           </button>
-          {error && <div className="text-red-600 bg-red-50 p-3 rounded text-sm">{error}</div>}
+          {error && <SolicitarCodigo configurador="vcm" codigo={error} />}
         </div>
       )}
 

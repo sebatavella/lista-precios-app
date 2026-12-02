@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-const ROLES = ['cliente', 'distribuidor', 'supervisor', 'admin'];
+const ROLES = ['cliente', 'distribuidor', 'ingenieria', 'supervisor', 'admin'];
 
 // Cambia el rol de un usuario. Solo lo puede hacer un admin.
 export async function POST(req: Request) {

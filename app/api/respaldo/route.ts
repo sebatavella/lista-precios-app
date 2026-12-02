@@ -10,6 +10,7 @@ export const maxDuration = 60;
 const TABLAS = [
   'categorias', 'productos', 'reglas_descuento', 'profiles', 'clientes', 'cliente_reglas',
   'vendedores', 'pedidos', 'pedido_items', 'versiones_lista', 'novedades', 'config', 'catalogos_tecnicos',
+  'solicitudes_configurador', 'codificador_skus', 'codificador_log',
 ];
 
 export async function GET() {

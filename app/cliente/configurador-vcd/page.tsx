@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useCarrito } from '@/lib/carrito';
 import { formatMoney } from '@/lib/utils';
 import BotonVolver from '../components/BotonVolver';
+import SolicitarCodigo from '../components/SolicitarCodigo';
 
 // --- DEFINICIÓN DE DATOS Y CÓDIGOS CORTOS ---
 const modelos = [
@@ -105,7 +106,7 @@ export default function ConfiguradorVcdPage() {
 
   useEffect(() => {
     if (modelo && cantSecciones > 0) {
-      setSecciones(Array(cantSecciones).fill({ control: '', vastago: '', centrado: '' }));
+      setSecciones(Array.from({ length: cantSecciones }, () => ({ control: '', vastago: '', centrado: '' })));
     }
   }, [modelo, cantSecciones]);
 
@@ -124,7 +125,7 @@ export default function ConfiguradorVcdPage() {
     const { data } = await supabase.from('productos').select('*').eq('codigo_configurador', codigo).eq('activo', true).single();
 
     if (data) setProducto(data);
-    else setError(`La combinación "${codigo}" no se encuentra en la lista de precios.`);
+    else setError(codigo);
     setBuscando(false);
   };
 
@@ -299,7 +300,7 @@ export default function ConfiguradorVcdPage() {
           <button onClick={buscarProducto} disabled={buscando} className="btn-primary w-full py-3">
             {buscando ? 'Buscando...' : 'Buscar Precio y Disponibilidad'}
           </button>
-          {error && <div className="text-red-600 bg-red-50 p-3 rounded text-sm">{error}</div>}
+          {error && <SolicitarCodigo configurador="vcd" codigo={error} />}
         </div>
       )}
 

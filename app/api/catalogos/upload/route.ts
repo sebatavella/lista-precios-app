@@ -11,7 +11,7 @@ export async function POST(req: Request) {
 
   // Verificar que sea admin
   const { data: prof } = await admin.from('profiles').select('rol').eq('id', user.id).single();
-  if (!prof || !['admin', 'supervisor'].includes(prof.rol)) {
+  if (!prof || !['admin', 'supervisor', 'ingenieria'].includes(prof.rol)) {
     return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
   }
 
