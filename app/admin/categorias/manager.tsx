@@ -53,9 +53,19 @@ export default function CategoriasManager({ categoriasIniciales }: { categoriasI
   }
 
   async function borrar(id: string) {
-    if (!confirm('¿Borrar categoría? Los productos quedarán sin categoría.')) return;
-    const { error } = await supabase.from('categorias').delete().eq('id', id);
-    if (error) return setError(error.message);
+    if (!confirm('¿Borrar esta categoría?')) return;
+    setError(null);
+    const llamar = (force: boolean) => fetch('/api/categorias', {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, force }),
+    });
+    let res = await llamar(false);
+    let j = await res.json().catch(() => ({}));
+    if (res.status === 409 && j.confirmar) {
+      if (!confirm(`Esta categoría tiene ${j.productos} producto(s). Si la borrás quedan sin categoría. ¿Borrar igual?`)) return;
+      res = await llamar(true);
+      j = await res.json().catch(() => ({}));
+    }
+    if (!res.ok) { alert(j.error ?? 'No se pudo borrar'); return setError(j.error ?? 'No se pudo borrar'); }
     await refrescar();
   }
 
