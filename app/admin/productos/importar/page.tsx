@@ -19,6 +19,7 @@ const fmt = (n: number | null) => n === null ? 'Consultar' : n.toLocaleString('e
 
 export default function ImportarPage() {
   const [filas, setFilas] = useState<ProductoCSV[]>([]);
+  const [erroresTotal, setErroresTotal] = useState(0);
   const [errores, setErrores] = useState<Array<{ fila: number; error: string }>>([]);
   const [importing, setImporting] = useState(false);
   const [revisando, setRevisando] = useState(false);
@@ -59,6 +60,8 @@ export default function ImportarPage() {
       const ok: ProductoCSV[] = [];
       const errs: Array<{ fila: number; error: string }> = [];
       raw.forEach((r, i) => {
+        // Filas totalmente vacías (típico de hojas con fórmulas que llegan hasta el final) se ignoran
+        if (!Object.values(r).some(v => v !== null && String(v).trim() !== '')) return;
         const limpio: any = {};
         Object.keys(r).forEach(key => { limpio[key.trim().replace(/[\r\n]/g, '')] = r[key]; });
         // Celdas vacías -> null
@@ -67,7 +70,7 @@ export default function ImportarPage() {
         if (parsed.success) ok.push(parsed.data);
         else errs.push({ fila: i + 2, error: parsed.error.issues.map(x => x.message).join(', ') });
       });
-      setFilas(ok); setErrores(errs);
+      setFilas(ok); setErroresTotal(errs.length); setErrores(errs.slice(0, 50));
     };
     reader.readAsBinaryString(file);
   }
@@ -136,7 +139,7 @@ export default function ImportarPage() {
 
       {errores.length > 0 && (
         <div className="card border-red-200 bg-red-50">
-          <h3 className="font-semibold text-red-700 mb-2">Filas con errores ({errores.length}) — se omitirán</h3>
+          <h3 className="font-semibold text-red-700 mb-2">Filas con errores ({erroresTotal}) — se omitirán{erroresTotal > errores.length ? ` (se muestran las primeras ${errores.length})` : ''}</h3>
           <ul className="text-sm text-red-700 max-h-40 overflow-auto space-y-1">
             {errores.map((e, i) => <li key={i}>Fila {e.fila}: {e.error}</li>)}
           </ul>
