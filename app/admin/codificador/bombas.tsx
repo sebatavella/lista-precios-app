@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { despieceBombaG1A } from '@/lib/despiece-g1a';
 import { CAUDALES_G1A, COMBINACIONES_G1, codigoDeComponentes, codigoConfiguradorBomba, skuBombaG1A } from '@/lib/bombas-g1';
 
 type Reg = { sku: string; codigo: string | null; nota: string | null };
@@ -21,6 +22,8 @@ export default function CodificadorBombas({ registro }: { registro: Reg[] }) {
   const codigo = completo ? codigoConfiguradorBomba(giro, caudal, c.eng, c.toma, c.cuerpo, c.tapa) : '';
   const existente = useMemo(() => registro.find(r => r.codigo === codigo)?.sku ?? null, [registro, codigo]);
   const sku = comb ? skuBombaG1A(giro, comb, caudal) : null;
+  const despiece = completo ? despieceBombaG1A(c.eng, c.toma, c.cuerpo, c.tapa, caudal) : [];
+  const copiarDespiece = () => navigator.clipboard?.writeText(despiece.map(p => `${p.codigo}\t${p.descripcion}\t1`).join('\n'));
 
   async function reservar() {
     setBusy(true); setMsg(null);
@@ -65,6 +68,24 @@ export default function CodificadorBombas({ registro }: { registro: Reg[] }) {
                 : <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full align-middle">combinación nueva: el número se asigna al reservar</span>}
             </div>
             {!existente && <button className="btn-primary" disabled={busy} onClick={reservar}>{busy ? 'Reservando...' : 'Reservar este SKU'}</button>}
+          </div>
+        )}
+        {completo && (
+          <div className="space-y-1 border-t border-slate-200 pt-2">
+            <div className="flex justify-between items-center">
+              <div className="text-xs text-slate-500">Despiece (estructura en Bejerman)</div>
+              <button className="text-xs underline text-brand" onClick={copiarDespiece}>Copiar</button>
+            </div>
+            <table className="w-full text-sm"><tbody>
+              {despiece.map((p, i) => (
+                <tr key={i} className="border-t border-slate-100 align-top">
+                  <td className="py-1 text-xs w-20">{p.rol}</td>
+                  <td className="font-mono text-xs w-44">{p.codigo}</td>
+                  <td className="text-xs">{p.descripcion}{p.aviso && <div className="text-amber-700">⚠ {p.aviso}</div>}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-slate-100"><td className="py-1 text-xs">Producto</td><td className="font-mono text-xs">{existente ?? sku ?? '—'}</td><td className="text-xs">BG1A {giro} {caudal} {c.eng}{c.toma}{c.cuerpo}{c.tapa}</td></tr>
+            </tbody></table>
           </div>
         )}
         {msg && <p className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-600'}`}>{msg.t}</p>}
