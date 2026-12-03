@@ -39,6 +39,11 @@ export async function DELETE(req: Request) {
   const { count: hijas } = await admin.from('categorias').select('id', { count: 'exact', head: true }).eq('parent_id', id);
   if (hijas) return NextResponse.json({ error: `Tiene ${hijas} subcategoría(s). Borrá o movelas primero.` }, { status: 409 });
 
+  const { data: reglas } = await admin.from('reglas_descuento').select('nombre').eq('categoria_raiz_id', id);
+  if (reglas?.length) return NextResponse.json({
+    error: `Esta categoría la usa una regla de descuento (${reglas.map((r: any) => r.nombre).join(', ')}). Cambiá la categoría de esa regla en Admin → Reglas de descuento y después borrala.`,
+  }, { status: 409 });
+
   const { count: productos } = await admin.from('productos').select('id', { count: 'exact', head: true }).eq('categoria_id', id);
   if (productos && !force) return NextResponse.json({ confirmar: true, productos }, { status: 409 });
   if (productos) {
