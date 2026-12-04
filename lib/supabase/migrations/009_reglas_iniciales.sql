@@ -52,15 +52,14 @@ select pg_temp.crear_grupo('Bombas manuales', array['Bombas hidráulicas manuale
 -- Incluye bombas tándem, motores a engranaje y bombas batea/volcador
 select pg_temp.crear_grupo('Bombas a engranaje',
   array['Bombas hidráulicas a engranaje Grupo 0','Bombas hidráulicas a engranaje Grupo 1 Serie A','Bombas hidráulicas a engranaje Grupo 1 Serie B',
-        'Bombas hidráulicas a engranaje Grupo 2 Serie B y Serie C','Bombas hidráulicas a engranaje Grupo 3 (Tipo Commercial)',
-        'Elementos para camiones volcador y bateas','Motores hidráulicos a engranaje'],
+        'Bombas hidráulicas a engranaje Grupo 2 Serie B y Serie C','Bombas hidráulicas para camión volcador y alta presión',
+        'Elementos para camiones volcador y bateas'],
   '[{"o":"Nacional","c":10,"d":10},{"o":"Nacional","c":25,"d":15},{"o":"Importado","c":10,"d":15},{"o":"Importado","c":25,"d":20}]');
 
 -- Los kits cuentan aparte entre sí (y también suman en el grupo de bombas; se aplica el mayor escalón)
 select pg_temp.crear_grupo('Kits de reparación de bombas a engranaje',
   array['Bombas hidráulicas a engranaje Grupo 1 Serie A/Kits de reparación','Bombas hidráulicas a engranaje Grupo 1 Serie B/Kits de reparación',
-        'Bombas hidráulicas a engranaje Grupo 2 Serie B y Serie C/Kit de Reparación bombas grupo 2',
-        'Bombas hidráulicas a engranaje Grupo 2 Serie B y Serie C/Kit de Reparación bombas grupo 2 BE (Oleoflex)'],
+        'Bombas hidráulicas a engranaje Grupo 2 Serie B y Serie C/Kits de reparación'],
   '[{"o":"Indistinto","c":10,"d":10},{"o":"Indistinto","c":25,"d":15}]');
 
 select pg_temp.crear_grupo('Multiplicadores', array['Multiplicadores de Velocidad'],
@@ -74,7 +73,7 @@ select pg_temp.crear_grupo('Caño de acero sin costura', array['Cilindros hidrá
   '[{"o":"Indistinto","c":2,"d":10},{"o":"Indistinto","c":5,"d":15}]');
 
 select pg_temp.crear_grupo('Tubos y barras',
-  array['Cilindros hidráulicos/Tubo de acero sin costura bruñido interior','Cilindros hidráulicos/Tubo de acero sin costura norma din cromados exterior','Cilindros hidráulicos/Barra de acero Cromada'],
+  array['Cilindros hidráulicos/Tubos de acero sin costura norma DIN bruñidos','Cilindros hidráulicos/Barras de acero SAE 1045 rectificadas, cromadas y pulidas'],
   '[{"o":"Indistinto","c":1,"d":20},{"o":"Indistinto","c":3,"d":25},{"o":"Indistinto","c":5,"d":35}]');
 
 -- Solo piezas incluidas en la lista de precios (las especiales se cotizan por separado)
@@ -84,8 +83,12 @@ select pg_temp.crear_grupo('Piezas de cilindros',
         'Cilindros hidráulicos/Otros componentes de cilindros hidráulicos','Cilindros hidráulicos/Empaquetaduras para cilindros hidráulicos'],
   '[{"o":"Indistinto","c":10,"d":15},{"o":"Indistinto","c":25,"d":20}]');
 
+-- Se listan las subcategorías para dejar afuera "Contadores de partículas" (equipos de medición)
 select pg_temp.crear_grupo('Filtros hidráulicos',
-  array['Filtros hidráulicos','Filtros hidráulicos de retorno','Filtros de presión','Filtros varios','Filtros de aire'],
+  array['Filtros hidráulicos/Filtros de aire','Filtros hidráulicos/Filtros de presión','Filtros hidráulicos/Filtros de retorno',
+        'Filtros hidráulicos/Filtros de succión - retorno','Filtros hidráulicos/Filtros de succión lateral tanque',
+        'Filtros hidráulicos/Filtros de succión malla metálica','Filtros hidráulicos/Filtros de succión spin on',
+        'Filtros hidráulicos/Filtros magneto-mecánicos','Filtros hidráulicos/Filtros varios','Filtros hidráulicos de succión'],
   '[{"o":"Indistinto","c":10,"d":15},{"o":"Indistinto","c":25,"d":20}]');
 
 select pg_temp.crear_grupo('Accesorios hidráulicos', array['Accesorios hidráulicos'],
