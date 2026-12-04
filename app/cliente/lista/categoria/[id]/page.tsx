@@ -3,18 +3,23 @@ import Link from 'next/link';
 import GrillaProductos from '../../../components/GrillaProductos';
 import { notFound } from 'next/navigation';
 import { configuradorPorKey } from '@/lib/configuradores';
+import { Search, X } from 'lucide-react';
+import BotonVolver from '../../../components/BotonVolver';
 
 export default async function CategoriaPage({ 
   params,
   searchParams 
 }: { 
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ moneda?: string }>;
+  searchParams: Promise<{ moneda?: string; q?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await createClient();
   const moneda = sp.moneda || '';
+  const q = sp.q?.trim() ?? '';
+  // Se quitan los caracteres que rompen el filtro de PostgREST (coma, paréntesis, comodines)
+  const qSeguro = q.replace(/[,()%*\\]/g, ' ').trim();
   
   const { data: cat } = await supabase
     .from('categorias')
@@ -38,10 +43,36 @@ export default async function CategoriaPage({
     .eq('parent_id', cat.id)
     .order('nombre');
 
-  let catIds = [cat.id];
-  if (subcats && subcats.length > 0) {
-    catIds = subcats.map(s => s.id);
+  // Árbol completo de categorías (tabla chica): sirve para armar el camino
+  // hacia arriba y para juntar todas las descendientes hacia abajo.
+  const { data: todas } = await supabase.from('categorias').select('id, nombre, parent_id');
+  const porId = new Map((todas ?? []).map(c => [c.id, c]));
+
+  const camino: { id: string; nombre: string }[] = [];
+  let actual = porId.get(cat.parent_id ?? '');
+  while (actual) {
+    camino.unshift({ id: actual.id, nombre: actual.nombre });
+    actual = actual.parent_id ? porId.get(actual.parent_id) : undefined;
   }
+  const hrefPadre = cat.parent_id
+    ? `/cliente/lista/categoria/${cat.parent_id}`
+    : '/cliente/lista';
+
+  const catIds: string[] = [cat.id];
+  for (let i = 0; i < catIds.length; i++) {
+    for (const c of todas ?? []) {
+      if (c.parent_id === catIds[i] && !catIds.includes(c.id)) catIds.push(c.id);
+    }
+  }
+
+  const base = `/cliente/lista/categoria/${cat.id}`;
+  const qs = (extra: Record<string, string>) => {
+    const p = new URLSearchParams();
+    if (q) p.set('q', q);
+    for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v);
+    const t = p.toString();
+    return t ? `?${t}` : '';
+  };
 
   let query = supabase
     .from('productos')
@@ -54,16 +85,46 @@ export default async function CategoriaPage({
   if (moneda) {
     query = query.eq('moneda', moneda);
   }
+  if (qSeguro) {
+    query = query.or(`sku.ilike.%${qSeguro}%,nombre.ilike.%${qSeguro}%,tipo.ilike.%${qSeguro}%`);
+  }
 
   const { data: productos } = await query;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2 text-sm text-slate-500">
-        <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
-        <span>/</span>
-        <span className="text-slate-800 font-medium">{cat.nombre}</span>
+      <div>
+        <BotonVolver href={hrefPadre} />
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500 -mt-2">
+          <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
+          {camino.map(c => (
+            <span key={c.id} className="flex items-center gap-2">
+              <span>/</span>
+              <Link href={`/cliente/lista/categoria/${c.id}`} className="hover:text-brand">{c.nombre}</Link>
+            </span>
+          ))}
+          <span>/</span>
+          <span className="text-slate-800 font-medium">{cat.nombre}</span>
+        </div>
       </div>
+
+      {/* Buscador dentro de esta categoría (incluye sus subcategorías) */}
+      <form action={base} className="card flex gap-2 items-center p-2">
+        <Search className="text-slate-400 ml-2" size={20} />
+        {moneda && <input type="hidden" name="moneda" value={moneda} />}
+        <input
+          name="q"
+          defaultValue={q}
+          placeholder={`Buscar en ${cat.nombre} por SKU, nombre o tipo...`}
+          className="w-full bg-transparent outline-none text-sm px-2"
+        />
+        {q && (
+          <Link href={`${base}${moneda ? `?moneda=${moneda}` : ''}`} className="text-slate-400 hover:text-slate-700" title="Limpiar búsqueda">
+            <X size={18} />
+          </Link>
+        )}
+        <button type="submit" className="btn-primary py-1">Buscar</button>
+      </form>
 
       {subcats && subcats.length > 0 && (
         <div className="space-y-3">
@@ -98,25 +159,27 @@ export default async function CategoriaPage({
       <div>
         <div className="flex justify-between items-center mb-3">
           <h2 className="text-lg font-semibold">
-            {subcats?.length ? 'Productos de la sección' : 'Productos'}
+            {q
+              ? `Resultados para "${q}" (${productos?.length ?? 0})`
+              : subcats?.length ? 'Productos de la sección' : 'Productos'}
           </h2>
           
           {/* Filtro por Moneda */}
           <div className="flex gap-2 text-xs">
             <Link 
-              href={`/cliente/lista/categoria/${cat.id}`} 
+              href={`${base}${qs({})}`} 
               className={`px-2 py-1 rounded-md ${!moneda ? 'bg-brand text-white' : 'bg-white border border-slate-200'}`}
             >
               Todas
             </Link>
             <Link 
-              href={`/cliente/lista/categoria/${cat.id}?moneda=ARS`} 
+              href={`${base}${qs({ moneda: 'ARS' })}`} 
               className={`px-2 py-1 rounded-md ${moneda === 'ARS' ? 'bg-brand text-white' : 'bg-white border border-slate-200'}`}
             >
               ARS
             </Link>
             <Link 
-              href={`/cliente/lista/categoria/${cat.id}?moneda=USD`} 
+              href={`${base}${qs({ moneda: 'USD' })}`} 
               className={`px-2 py-1 rounded-md ${moneda === 'USD' ? 'bg-brand text-white' : 'bg-white border border-slate-200'}`}
             >
               USD

@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import GrillaProductos from '../../components/GrillaProductos';
 import Link from 'next/link';
+import BotonVolver from '../../components/BotonVolver';
 
 export default async function BuscarPage({
   searchParams
@@ -31,6 +32,7 @@ export default async function BuscarPage({
 
   return (
     <div className="space-y-4">
+      <BotonVolver />
       <div className="flex justify-between items-center">
         <h1 className="text-xl font-semibold">
           Resultados para "{q}"
