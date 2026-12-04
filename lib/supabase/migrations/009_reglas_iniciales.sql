@@ -85,7 +85,7 @@ select pg_temp.crear_grupo('Piezas de cilindros',
   '[{"o":"Indistinto","c":10,"d":15},{"o":"Indistinto","c":25,"d":20}]');
 
 select pg_temp.crear_grupo('Filtros hidráulicos',
-  array['Filtros hidráulicos','Filtros hidráulicos de retorno','Filtros de presión','Filtros varios'],
+  array['Filtros hidráulicos','Filtros hidráulicos de retorno','Filtros de presión','Filtros varios','Filtros de aire'],
   '[{"o":"Indistinto","c":10,"d":15},{"o":"Indistinto","c":25,"d":20}]');
 
 select pg_temp.crear_grupo('Accesorios hidráulicos', array['Accesorios hidráulicos'],
@@ -97,7 +97,7 @@ select pg_temp.crear_grupo('Direcciones hidráulicas', array['Direcciones hidrá
 select pg_temp.crear_grupo('Motores hidráulicos orbitales', array['Motores hidráulicos orbitales'],
   '[{"o":"Indistinto","c":8,"d":15},{"o":"Indistinto","c":20,"d":20}]');
 
--- Pendiente: el PDF aclara "solo motores importados, no incluye de Innotec"
+-- Innotec va aparte de estas reglas
 select pg_temp.crear_grupo('Minicentrales hidráulicas', array['Minicentrales hidráulicas'],
   '[{"o":"Indistinto","c":5,"d":15},{"o":"Indistinto","c":10,"d":20}]');
 
