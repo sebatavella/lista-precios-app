@@ -80,16 +80,23 @@ export default function CarritoPage() {
     checkPerfil();
   }, [supabase]);
 
-  // Descuentos en vivo: el cálculo del servidor (descuentos por cantidad y base) y los avisos de próximo escalón
+  // Descuentos en vivo según para quién se prepara el documento:
+  //  - pedido a Hydrom: los descuentos del propio usuario
+  //  - cotizando (modal abierto): solo los del cliente elegido, o el descuento escrito a mano del eventual
+  //    (mientras no haya elegido a nadie no se muestra ningún descuento)
   const [calculos, setCalculos] = useState<Record<string, ResultadoCalculo>>({});
   const [sugerencias, setSugerencias] = useState<Record<string, any[]>>({});
+  const destino: Record<string, any> | 'ninguno' = !modalCotizar ? {}
+    : modo === 'existente' ? (clienteSeleccionado ? { cliente_id: clienteSeleccionado } : 'ninguno')
+    : { eventual_pct: Number(eventual.descuento_pct) || 0 };
+  const destinoKey = JSON.stringify(destino);
   useEffect(() => {
-    if (items.length === 0) { setCalculos({}); setSugerencias({}); return; }
+    if (items.length === 0 || destino === 'ninguno') { setCalculos({}); setSugerencias({}); return; }
     const t = setTimeout(async () => {
       try {
         const r = await fetch('/api/pedidos/preview', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: items.map(i => ({ producto_id: i.producto_id, cantidad: i.cantidad })) }),
+          body: JSON.stringify({ items: items.map(i => ({ producto_id: i.producto_id, cantidad: i.cantidad })), ...destino }),
         });
         if (!r.ok) { setCalculos({}); setSugerencias({}); return; }
         const j = await r.json();
@@ -98,7 +105,8 @@ export default function CarritoPage() {
       } catch { setCalculos({}); setSugerencias({}); }
     }, 400);
     return () => clearTimeout(t);
-  }, [items]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, destinoKey]);
   const dtoLinea = (m: 'ARS' | 'USD', id: string) =>
     calculos[m]?.items.find(x => x.producto_id === id);
 
@@ -213,6 +221,12 @@ export default function CarritoPage() {
         <h1 className="text-2xl font-semibold">Tu Carrito ({totalItems} ítems)</h1>
         <button onClick={() => limpiar()} className="text-sm text-red-500 hover:underline">Vaciar todo</button>
       </div>
+
+      {(perfil?.rol === 'distribuidor' || perfil?.rol === 'vendedor') && !modalCotizar && Object.keys(calculos).length > 0 && (
+        <p className="text-xs text-slate-500">
+          Los descuentos mostrados son los tuyos (pedido a Hydrom). Al cotizar para un cliente se muestran solo los de ese cliente.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* BLOQUE USD */}
@@ -363,6 +377,22 @@ export default function CarritoPage() {
                          onChange={e => setEventual({ ...eventual, descuento_pct: Number(e.target.value) })} />
                   <p className="text-xs text-slate-500 mt-1">No puede superar el descuento del distribuidor.</p>
                 </div>
+              </div>
+            )}
+
+            {Object.keys(calculos).length > 0 && (
+              <div className="border rounded p-3 space-y-2 bg-slate-50">
+                <div className="text-xs font-medium text-slate-600">
+                  Descuentos de {modo === 'existente'
+                    ? (clientes.find(c => c.id === clienteSeleccionado)?.profiles?.nombre || 'este cliente')
+                    : (eventual.nombre.trim() || 'el cliente eventual')}
+                </div>
+                {(['ARS', 'USD'] as const).map(m => calculos[m] && (
+                  <div key={m}>
+                    <Resumen m={m} bruto={m === 'ARS' ? totalArs : totalUsd} calc={calculos[m]} color={m === 'ARS' ? 'blue' : 'green'} />
+                    <Sugerencias lista={sugerencias[m]} />
+                  </div>
+                ))}
               </div>
             )}
 

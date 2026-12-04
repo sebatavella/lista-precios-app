@@ -3,6 +3,8 @@ import { formatMoney } from '@/lib/utils';
 import BotonRepetir from './BotonRepetir';
 import ConfirmarParcial from './ConfirmarParcial';
 import BotonPdf from './BotonPdf';
+import AvisosDescuento from '@/app/components/AvisosDescuento';
+import { avisosDePedido, type Aviso } from '@/lib/avisos-descuento';
 
 export default async function MisPedidosPage() {
   const supabase = await createClient();
@@ -38,6 +40,12 @@ export default async function MisPedidosPage() {
       });
     }
   }
+
+  // Avisos de próximo escalón para lo que todavía está abierto (pendiente o borrador)
+  const avisosPorPedido: Record<string, Aviso[]> = {};
+  await Promise.all((pedidos ?? [])
+    .filter(p => p.estado === 'pendiente' || p.estado === 'borrador')
+    .map(async p => { avisosPorPedido[p.id] = await avisosDePedido(user.id, itemsPorPedido[p.id] ?? []); }));
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -117,6 +125,8 @@ export default async function MisPedidosPage() {
                   )}
                 </div>
                 
+                <AvisosDescuento lista={avisosPorPedido[p.id]} className="mt-3" />
+
                 <div className="mt-3 pt-3 border-t text-xs text-slate-400">
                   {esCotizacion 
                     ? 'Esta cotización no constituye un pedido en firme. Sujeta a confirmación de stock.' 

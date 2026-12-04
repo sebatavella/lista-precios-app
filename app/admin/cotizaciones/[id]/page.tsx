@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/utils';
 import { notFound } from 'next/navigation';
 import ItemsSelector from './ItemsSelector';
+import AvisosDescuento from '@/app/components/AvisosDescuento';
+import { avisosDePedido } from '@/lib/avisos-descuento';
 
 export default async function AdminCotizacionDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,6 +18,9 @@ export default async function AdminCotizacionDetallePage({ params }: { params: P
     .single();
 
   if (!cotizacion) return notFound();
+
+  const avisos = cotizacion.estado === 'borrador'
+    ? await avisosDePedido(cotizacion.cliente_id, cotizacion.pedido_items ?? []) : [];
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -66,6 +71,8 @@ export default async function AdminCotizacionDetallePage({ params }: { params: P
           cotizacionId={cotizacion.id} 
         />
       )}
+
+      <AvisosDescuento lista={avisos} />
 
       {/* Totales de la cotización original */}
       <div className="card">

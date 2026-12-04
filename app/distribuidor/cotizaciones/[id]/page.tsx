@@ -5,6 +5,8 @@ import { getActor, puedeAccederAlPedido } from '@/lib/authz';
 import { formatMoney } from '@/lib/utils';
 import { generarPedidoDesdeCotizacion, marcarCumplido, confirmarCotizacionEventual } from '../actions';
 import BotonPdf from './BotonPdf';
+import AvisosDescuento from '@/app/components/AvisosDescuento';
+import { avisosDePedido } from '@/lib/avisos-descuento';
 
 export default async function CotizacionDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -25,6 +27,8 @@ export default async function CotizacionDetallePage({ params }: { params: Promis
   const vend: any = Array.isArray(c.vendedores) ? c.vendedores[0] : c.vendedores;
   const esCotizacion = c.tipo_documento === 'cotizacion';
   const items: any[] = c.pedido_items ?? [];
+  // Avisos de próximo escalón: con los descuentos del cliente del documento, mientras no esté cerrado
+  const avisos = ['borrador', 'pendiente'].includes(c.estado) ? await avisosDePedido(c.cliente_id, items) : [];
 
   return (
     <div className="max-w-4xl mx-auto space-y-4">
@@ -77,6 +81,8 @@ export default async function CotizacionDetallePage({ params }: { params: Promis
             ))}
           </tbody>
         </table>
+
+        <AvisosDescuento lista={avisos} className="mt-3" />
 
         <div className="mt-4 ml-auto w-full max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><span className="text-slate-500">Subtotal neto</span><span>{formatMoney(c.subtotal_neto_bruto, c.moneda)}</span></div>

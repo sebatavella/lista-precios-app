@@ -2,6 +2,8 @@ import { createClient } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/utils';
 import { notFound } from 'next/navigation';
 import { actualizarEstadoPedido } from './actions';
+import AvisosDescuento from '@/app/components/AvisosDescuento';
+import { avisosDePedido } from '@/lib/avisos-descuento';
 
 export default async function AdminPedidoDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -41,6 +43,8 @@ export default async function AdminPedidoDetallePage({ params }: { params: Promi
     .from('pedido_items')
     .select('*')
     .eq('pedido_id', pedido.id);
+
+  const avisos = pedido.estado === 'pendiente' ? await avisosDePedido(pedido.cliente_id, items ?? []) : [];
 
   // Normalizamos la moneda una sola vez para que formatMoney reciba el union correcto
   const moneda: "ARS" | "USD" = pedido.moneda === "USD" ? "USD" : "ARS";
@@ -110,6 +114,7 @@ export default async function AdminPedidoDetallePage({ params }: { params: Promi
             ))}
           </tbody>
         </table>
+        <AvisosDescuento lista={avisos} className="mt-3" />
       </div>
 
       <div className="card">
