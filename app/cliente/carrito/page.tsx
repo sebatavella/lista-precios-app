@@ -5,6 +5,39 @@ import { formatMoney } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import type { ResultadoCalculo } from '@/lib/types';
+
+function Sugerencias({ lista }: { lista?: any[] }) {
+  if (!lista || lista.length === 0) return null;
+  const n = (x: number) => Number(x.toFixed(2)).toString();
+  return (
+    <div className="mt-3 space-y-1">
+      {lista.map((s, i) => (
+        <div key={i} className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded px-2 py-1.5">
+          Sumá <b>{n(s.faltan)}</b> más de <b>{s.grupo}</b> y llevás <b>{n(s.dto_siguiente)}% de descuento</b> por cantidad
+          {s.dto_actual > 0 ? ` (hoy ${n(s.dto_actual)}%)` : ''}.
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Resumen({ m, bruto, calc, color }: { m: 'ARS' | 'USD'; bruto: number; calc?: ResultadoCalculo; color: string }) {
+  const tono = color === 'green' ? 'text-green-700' : 'text-blue-700';
+  if (!calc) return <div className={`mt-4 pt-3 border-t font-semibold text-right ${tono}`}>Subtotal {m}: {formatMoney(bruto, m)}</div>;
+  const dtoCant = Math.max(0, bruto - calc.subtotal_neto_bruto);
+  const pct = Number(calc.descuento_cliente_pct ?? 0);
+  return (
+    <div className={`mt-4 pt-3 border-t text-sm space-y-0.5 text-right ${tono}`}>
+      <div>Subtotal lista: {formatMoney(bruto, m)}</div>
+      {dtoCant > 0.004 && <div>Descuento por cantidad: -{formatMoney(dtoCant, m)}</div>}
+      {calc.descuento_cliente_monto > 0 && <div>Descuento base ({Number(pct.toFixed(2))}%): -{formatMoney(calc.descuento_cliente_monto, m)}</div>}
+      <div className="font-semibold">Neto: {formatMoney(calc.subtotal_neto_final, m)}</div>
+      <div className="text-xs text-slate-500">IVA: {formatMoney(calc.iva_monto, m)}</div>
+      <div className="font-semibold">Total {m}: {formatMoney(calc.total, m)}</div>
+    </div>
+  );
+}
 
 export default function CarritoPage() {
   const { items, actualizarCantidad, quitar, limpiar, totalItems } = useCarrito();
@@ -46,6 +79,28 @@ export default function CarritoPage() {
     };
     checkPerfil();
   }, [supabase]);
+
+  // Descuentos en vivo: el cálculo del servidor (descuentos por cantidad y base) y los avisos de próximo escalón
+  const [calculos, setCalculos] = useState<Record<string, ResultadoCalculo>>({});
+  const [sugerencias, setSugerencias] = useState<Record<string, any[]>>({});
+  useEffect(() => {
+    if (items.length === 0) { setCalculos({}); setSugerencias({}); return; }
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch('/api/pedidos/preview', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: items.map(i => ({ producto_id: i.producto_id, cantidad: i.cantidad })) }),
+        });
+        if (!r.ok) { setCalculos({}); setSugerencias({}); return; }
+        const j = await r.json();
+        setCalculos(j.calculos ?? {});
+        setSugerencias(j.sugerencias ?? {});
+      } catch { setCalculos({}); setSugerencias({}); }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [items]);
+  const dtoLinea = (m: 'ARS' | 'USD', id: string) =>
+    calculos[m]?.items.find(x => x.producto_id === id);
 
   async function confirmarPedido() {
     if (items.length === 0) return;
@@ -176,7 +231,11 @@ export default function CarritoPage() {
                   <div className="flex-1 min-w-0">
                     <div className="font-mono text-[10px] text-slate-500">{item.sku}</div>
                     <div className="font-medium text-xs line-clamp-2 leading-tight">{item.nombre}</div>
-                    <div className="text-xs text-slate-600 mt-1">{formatMoney(item.precio_neto, 'USD')}</div>
+                    <div className="text-xs text-slate-600 mt-1">
+                      {(() => { const l = dtoLinea('USD', item.producto_id); return l && l.descuento_cantidad_pct > 0
+                        ? <><span className="line-through text-slate-400 mr-1">{formatMoney(item.precio_neto, 'USD')}</span><span className="font-medium text-green-700">{formatMoney(l.precio_neto_con_dto_cant, 'USD')}</span><span className="ml-1 text-[10px] bg-green-100 text-green-800 px-1.5 py-0.5 rounded">-{l.descuento_cantidad_pct}% por cantidad</span></>
+                        : formatMoney(item.precio_neto, 'USD'); })()}
+                    </div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <div className="flex items-center gap-1">
@@ -190,7 +249,8 @@ export default function CarritoPage() {
               ))}
             </div>
           )}
-          <div className="mt-4 pt-3 border-t font-semibold text-right text-green-700">Subtotal USD: {formatMoney(totalUsd, 'USD')}</div>
+          <Sugerencias lista={sugerencias['USD']} />
+          <Resumen m="USD" bruto={totalUsd} calc={calculos['USD']} color="green" />
         </div>
 
         {/* BLOQUE ARS */}
@@ -209,7 +269,11 @@ export default function CarritoPage() {
                   <div className="flex-1 min-w-0">
                     <div className="font-mono text-[10px] text-slate-500">{item.sku}</div>
                     <div className="font-medium text-xs line-clamp-2 leading-tight">{item.nombre}</div>
-                    <div className="text-xs text-slate-600 mt-1">{formatMoney(item.precio_neto, 'ARS')}</div>
+                    <div className="text-xs text-slate-600 mt-1">
+                      {(() => { const l = dtoLinea('ARS', item.producto_id); return l && l.descuento_cantidad_pct > 0
+                        ? <><span className="line-through text-slate-400 mr-1">{formatMoney(item.precio_neto, 'ARS')}</span><span className="font-medium text-green-700">{formatMoney(l.precio_neto_con_dto_cant, 'ARS')}</span><span className="ml-1 text-[10px] bg-green-100 text-green-800 px-1.5 py-0.5 rounded">-{l.descuento_cantidad_pct}% por cantidad</span></>
+                        : formatMoney(item.precio_neto, 'ARS'); })()}
+                    </div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <div className="flex items-center gap-1">
@@ -223,7 +287,8 @@ export default function CarritoPage() {
               ))}
             </div>
           )}
-          <div className="mt-4 pt-3 border-t font-semibold text-right text-blue-700">Subtotal ARS: {formatMoney(totalArs, 'ARS')}</div>
+          <Sugerencias lista={sugerencias['ARS']} />
+          <Resumen m="ARS" bruto={totalArs} calc={calculos['ARS']} color="blue" />
         </div>
       </div>
 

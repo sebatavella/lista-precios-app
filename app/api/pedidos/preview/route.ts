@@ -24,6 +24,7 @@ export async function POST(req: Request) {
   }
 
   const resultados: any = {};
+  const sugerencias: any = {};
   for (const m of ['ARS', 'USD'] as const) {
     if (porMoneda[m].length === 0) continue;
     const { data, error } = await supabase.rpc('calcular_pedido', {
@@ -32,7 +33,11 @@ export async function POST(req: Request) {
     });
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     resultados[m] = data;
+
+    // Avisos de "sumá N más y llevás X% de descuento" (si falla, el carrito sigue sin avisos)
+    const { data: sug } = await supabase.rpc('sugerir_descuentos', { p_cliente_id: user.id, p_items: porMoneda[m] });
+    sugerencias[m] = Array.isArray(sug) ? sug : [];
   }
 
-  return NextResponse.json({ calculos: resultados });
+  return NextResponse.json({ calculos: resultados, sugerencias });
 }
