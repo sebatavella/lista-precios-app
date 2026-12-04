@@ -36,6 +36,10 @@ begin
       configurador = coalesce(configurador, o.configurador)
     where id = d.id;
 
+    -- los grupos de descuento que apuntaban a la vieja pasan a la nueva
+    insert into grupo_categorias (grupo_id, categoria_id)
+      select grupo_id, d.id from grupo_categorias where categoria_id = o.id
+      on conflict do nothing;
     delete from grupo_categorias where categoria_id = o.id;
     delete from categorias where id = o.id;
     return 'OK ' || p_origen || ' -> ' || p_destino || ' (' || n || ' productos)';
