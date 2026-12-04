@@ -39,7 +39,7 @@ export default async function CategoriaPage({
 
   const { data: subcats } = await supabase
     .from('categorias')
-    .select('id, nombre')
+    .select('id, nombre, imagen_url, color')
     .eq('parent_id', cat.id)
     .order('nombre');
 
@@ -129,16 +129,27 @@ export default async function CategoriaPage({
       {subcats && subcats.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-lg font-semibold">Subcategorías</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {subcats.map(sub => (
-              <Link 
-                key={sub.id} 
-                href={`/cliente/lista/categoria/${sub.id}${moneda ? `?moneda=${moneda}` : ''}`}
-                className="card hover:border-brand text-sm font-medium p-3 text-center"
-              >
-                {sub.nombre}
-              </Link>
-            ))}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {subcats.map(sub => {
+              const color = sub.color || cat.color || '#1e40af';
+              return (
+                <Link
+                  key={sub.id}
+                  href={`/cliente/lista/categoria/${sub.id}${moneda ? `?moneda=${moneda}` : ''}`}
+                  className="card hover:shadow-md transition-shadow group flex flex-col overflow-hidden"
+                  style={{ borderTop: `4px solid ${color}` }}
+                >
+                  <div className="h-28 w-full bg-slate-100 flex items-center justify-center overflow-hidden">
+                    {sub.imagen_url ? (
+                      <img src={sub.imagen_url} alt={sub.nombre} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    ) : (
+                      <span className="text-3xl">📦</span>
+                    )}
+                  </div>
+                  <div className="p-3 text-sm font-medium text-center group-hover:underline">{sub.nombre}</div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       )}
