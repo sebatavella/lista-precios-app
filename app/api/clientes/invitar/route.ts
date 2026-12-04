@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });
 
   const { data: prof } = await admin.from('profiles').select('rol').eq('id', user.id).single();
-  const { data: clienteActual } = await admin.from('clientes').select('empresa_id, es_admin_cliente, descuento_pct, vendedor_id').eq('id', user.id).single();
+  const { data: clienteActual } = await admin.from('clientes').select('empresa_id, es_admin_cliente, descuento_pct, descuento2_pct, descuento3_pct, descuento_total_pct, vendedor_id').eq('id', user.id).single();
 
   const puedeInvitar = 
     (prof && ['admin', 'supervisor', 'distribuidor'].includes(prof.rol)) ||
@@ -29,6 +29,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: e.message }, { status: 400 });
   }
 
+  let herencia: { descuento2_pct: number; descuento3_pct: number } = { descuento2_pct: 0, descuento3_pct: 0 };
   const esStaff = !!prof && ['admin', 'supervisor'].includes(prof.rol);
   if (prof?.rol === 'supervisor') {
     // El supervisor no crea distribuidores ni define descuentos (eso lo hace el admin)
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
     data.rol = 'cliente';
     if (prof?.rol === 'distribuidor') {
       // Un distribuidor no puede dar un descuento mayor al suyo
-      const tope = Number(clienteActual?.descuento_pct ?? 0);
+      const tope = Number(clienteActual?.descuento_total_pct ?? clienteActual?.descuento_pct ?? 0);
       if (data.descuento_pct > tope) {
         return NextResponse.json(
           { error: `El descuento no puede superar el tuyo (${tope}%)` },
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
     } else {
       // Admin de empresa: el usuario nuevo hereda descuento y vendedor de quien invita
       data.descuento_pct = clienteActual?.descuento_pct ?? 0;
+      herencia = { descuento2_pct: clienteActual?.descuento2_pct ?? 0, descuento3_pct: clienteActual?.descuento3_pct ?? 0 };
       data.vendedor_id = clienteActual?.vendedor_id ?? null;
     }
   }
@@ -101,6 +103,7 @@ export async function POST(req: Request) {
     id: userId,
     email: data.email,
     descuento_pct: data.descuento_pct,
+    ...herencia,
     vendedor_id: data.vendedor_id || null,
     distribuidor_id: distribuidorId || null,
     empresa_id: empresaId || userId,

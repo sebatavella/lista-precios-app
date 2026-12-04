@@ -1,0 +1,125 @@
+-- Hasta 3 descuentos base acumulativos por cliente (ej. 35% + 12% + 0%)
+-- Se aplican en cascada: total = 1 - (1-d1)(1-d2)(1-d3). Ej. 35+12+0 = 42,8%.
+-- descuento_pct sigue siendo el primero; descuento_total_pct se calcula solo.
+-- Ejecutar en Supabase -> SQL Editor (se puede correr más de una vez).
+
+alter table clientes add column if not exists descuento2_pct numeric(5,2) not null default 0
+  check (descuento2_pct between 0 and 100);
+alter table clientes add column if not exists descuento3_pct numeric(5,2) not null default 0
+  check (descuento3_pct between 0 and 100);
+
+alter table clientes drop column if exists descuento_total_pct;
+alter table clientes add column descuento_total_pct numeric(8,4) generated always as (
+  round(100 * (1 - (1 - descuento_pct / 100) * (1 - descuento2_pct / 100) * (1 - descuento3_pct / 100)), 4)
+) stored;
+
+-- El cálculo del pedido usa el descuento total
+create or replace function public.calcular_pedido(p_cliente_id uuid, p_items jsonb)
+returns jsonb
+language plpgsql
+as $function$
+declare
+  v_dto_cliente numeric;
+  v_moneda moneda_t;
+  v_subtotal_bruto numeric := 0;
+  v_dto_cliente_monto numeric := 0;
+  v_subtotal_final numeric := 0;
+  v_iva numeric := 0;
+  v_total numeric := 0;
+  v_items_calc jsonb := '[]'::jsonb;
+  v_item record;
+  v_dto_cant numeric;
+  v_item_origen text;
+begin
+  -- Validar cliente
+  select descuento_total_pct into v_dto_cliente
+  from clientes where id = p_cliente_id and activo;
+  if not found then raise exception 'Cliente inexistente o inactivo'; end if;
+
+  -- Validar moneda única
+  select distinct p.moneda into v_moneda
+  from jsonb_array_elements(p_items) i
+  join productos p on p.id = (i->>'producto_id')::uuid
+  where p.activo;
+
+  if (select count(distinct p.moneda) from jsonb_array_elements(p_items) i
+      join productos p on p.id = (i->>'producto_id')::uuid) > 1 then
+    raise exception 'El pedido mezcla monedas. Debe dividirse en dos pedidos.';
+  end if;
+
+  -- Procesar ítems
+  for v_item in
+    select p.id as producto_id, p.sku, p.nombre, p.tipo, p.origen, p.moneda,
+           p.categoria_id, p.precio_neto, p.iva_pct, (i->>'cantidad')::numeric as cantidad
+    from jsonb_array_elements(p_items) i
+    join productos p on p.id = (i->>'producto_id')::uuid
+    where p.activo
+  loop
+    if v_item.precio_neto is null then
+      raise exception 'Producto % no tiene precio (consultar).', v_item.sku;
+    end if;
+
+    -- Origen según la moneda: pesos = Nacional, dólares = Importado
+    v_item_origen := case when v_item.moneda::text = 'USD' then 'Importado' else 'Nacional' end;
+
+    -- Mayor escalón aplicable entre los grupos que contienen la categoría del producto,
+    -- SOLO si el cliente tiene habilitada la regla. Las unidades se suman entre todas las
+    -- categorías del grupo (y entre ambos orígenes si el escalón es "Indistinto").
+    select coalesce(max(r.descuento_pct), 0) into v_dto_cant
+    from reglas_descuento r
+    join cliente_reglas cr on cr.regla_id = r.id and cr.cliente_id = p_cliente_id
+    join grupos_descuento g on g.id = r.grupo_id and g.activo
+    where r.activo
+      and (r.origen = v_item_origen or r.origen = 'Indistinto')
+      and v_item.categoria_id in (select public.categorias_de_grupo(g.id))
+      and r.cantidad_minima <= (
+        select coalesce(sum((i2->>'cantidad')::numeric), 0)
+        from jsonb_array_elements(p_items) i2
+        join productos p2 on p2.id = (i2->>'producto_id')::uuid
+        where p2.activo
+          and p2.categoria_id in (select public.categorias_de_grupo(g.id))
+          and (r.origen = 'Indistinto'
+               or r.origen = case when p2.moneda::text = 'USD' then 'Importado' else 'Nacional' end)
+      );
+
+    v_items_calc := v_items_calc || jsonb_build_object(
+      'producto_id', v_item.producto_id,
+      'sku', v_item.sku,
+      'nombre', v_item.nombre,
+      'tipo', v_item.tipo,
+      'origen', v_item_origen,
+      'cantidad', v_item.cantidad,
+      'precio_neto_snapshot', v_item.precio_neto,
+      'iva_pct_snapshot', v_item.iva_pct,
+      'descuento_cantidad_pct', v_dto_cant,
+      'precio_neto_con_dto_cant', round(v_item.precio_neto * (1 - v_dto_cant/100), 2),
+      'subtotal_neto_linea', round(v_item.precio_neto * (1 - v_dto_cant/100) * v_item.cantidad, 2)
+    );
+
+    v_subtotal_bruto := v_subtotal_bruto
+      + round(v_item.precio_neto * (1 - v_dto_cant/100) * v_item.cantidad, 2);
+  end loop;
+
+  -- Descuento cliente (general) e IVA (igual que antes)
+  v_dto_cliente_monto := round(v_subtotal_bruto * v_dto_cliente / 100, 2);
+  v_subtotal_final := v_subtotal_bruto - v_dto_cliente_monto;
+
+  select coalesce(sum(
+    round(((item->>'subtotal_neto_linea')::numeric * (1 - v_dto_cliente/100)) * ((item->>'iva_pct_snapshot')::numeric / 100), 2)
+  ),0) into v_iva
+  from jsonb_array_elements(v_items_calc) item;
+
+  v_total := v_subtotal_final + v_iva;
+
+  return jsonb_build_object(
+    'moneda', v_moneda,
+    'items', v_items_calc,
+    'subtotal_neto_bruto', v_subtotal_bruto,
+    'descuento_cliente_pct', v_dto_cliente,
+    'descuento_cliente_monto', v_dto_cliente_monto,
+    'subtotal_neto_final', v_subtotal_final,
+    'iva_monto', v_iva,
+    'total', v_total
+  );
+end;
+$function$;

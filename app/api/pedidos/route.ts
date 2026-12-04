@@ -43,8 +43,8 @@ export async function POST(req: Request) {
     if (!Number.isFinite(pct) || pct < 0 || pct > 100)
       return NextResponse.json({ error: 'Descuento inválido' }, { status: 400 });
 
-    const { data: dist } = await admin.from('clientes').select('descuento_pct').eq('id', distribuidorId).single();
-    const tope = Number(dist?.descuento_pct ?? 0);
+    const { data: dist } = await admin.from('clientes').select('descuento_pct, descuento_total_pct').eq('id', distribuidorId).single();
+    const tope = Number(dist?.descuento_total_pct ?? dist?.descuento_pct ?? 0);
     if (pct > tope)
       return NextResponse.json({ error: `El descuento no puede superar el del distribuidor (${tope}%)` }, { status: 400 });
 

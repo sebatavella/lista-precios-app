@@ -55,7 +55,7 @@ export default async function DistribuidorPage() {
               <tr key={c.id} className="border-t border-slate-100">
                 <td className="py-2 font-mono text-xs">{c.email}</td>
                 <td>{c.profiles?.nombre || '—'}</td>
-                <td>{c.descuento_pct}%</td>
+                <td>{Number(c.descuento_total_pct ?? c.descuento_pct)}%</td>
                 <td>{esVendedor ? '—' : <SelectorVendedor clienteId={c.id} vendedorId={c.vendedor_id} vendedores={vendedores ?? []} />}</td>
                 <td>
                   {c.activo ? <span className="text-green-600">Sí</span> : <span className="text-red-600">No</span>}

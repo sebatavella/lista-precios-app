@@ -59,6 +59,34 @@ function AsignarReglas({ clienteId }: { clienteId: string }) {
   );
 }
 
+// --- DESCUENTO BASE: hasta 3 descuentos acumulativos (ej. 35% + 12% + 0%) ---
+function DescuentosBase({ cliente, editable, onGuardar }: { cliente: any; editable: boolean; onGuardar: (c: any) => void }) {
+  const [d, setD] = useState([
+    Number(cliente.descuento_pct ?? 0), Number(cliente.descuento2_pct ?? 0), Number(cliente.descuento3_pct ?? 0),
+  ]);
+  useEffect(() => {
+    setD([Number(cliente.descuento_pct ?? 0), Number(cliente.descuento2_pct ?? 0), Number(cliente.descuento3_pct ?? 0)]);
+  }, [cliente.descuento_pct, cliente.descuento2_pct, cliente.descuento3_pct]);
+  const total = 100 * (1 - d.reduce((acc, x) => acc * (1 - x / 100), 1));
+  const guardar = () => onGuardar({ descuento_pct: d[0], descuento2_pct: d[1], descuento3_pct: d[2] });
+  return (
+    <div className="min-w-[150px]">
+      <div className="flex items-center gap-1">
+        {d.map((x, i) => (
+          <div key={i} className="flex items-center gap-1">
+            {i > 0 && <span className="text-slate-400 text-xs">+</span>}
+            <input type="number" min="0" max="100" step="0.01" className="input !px-1 !w-14 text-center text-sm"
+              disabled={!editable} title={editable ? '' : 'Lo define un admin'} value={x}
+              onChange={e => setD(d.map((v, k) => k === i ? Number(e.target.value) : v))}
+              onBlur={guardar} />
+          </div>
+        ))}
+      </div>
+      <div className="text-[11px] text-slate-500 mt-1">Total acumulado: <b>{total.toFixed(2).replace(/\.?0+$/, '')}%</b></div>
+    </div>
+  );
+}
+
 export default function ClientesManager({
   clientesIniciales, vendedores, distribuidores, esAdmin
 }: { clientesIniciales: Cliente[]; vendedores: Vendedor[]; distribuidores: { id: string, nombre: string }[]; esAdmin: boolean }) {
@@ -250,11 +278,7 @@ export default function ClientesManager({
                 </td>
                 
                 <td>
-                  <input type="number" min="0" max="100" step="0.01"
-                    className="input w-20"
-                    disabled={!esAdmin}
-                    defaultValue={c.descuento_pct}
-                    onBlur={(e) => actualizarCliente(c.id, { descuento_pct: Number(e.target.value) })} />
+                  <DescuentosBase cliente={c} editable={esAdmin} onGuardar={(campos) => actualizarCliente(c.id, campos)} />
                 </td>
                 <td className="py-2">
                   {esAdmin ? <AsignarReglas clienteId={c.id} /> : <span className="text-xs text-slate-400">Solo admin</span>}
