@@ -6,45 +6,53 @@ import { useRouter } from 'next/navigation';
 type Vendedor = { id: string; nombre: string };
 type Cliente = any;
 
-// --- COMPONENTE PARA ASIGNAR REGLAS ---
+// --- COMPONENTE PARA ASIGNAR GRUPOS DE DESCUENTO POR CANTIDAD ---
+// Se activa o desactiva el grupo completo (todos sus escalones juntos).
 function AsignarReglas({ clienteId }: { clienteId: string }) {
   const supabase = createClient();
-  const [reglas, setReglas] = useState<any[]>([]);
+  const [grupos, setGrupos] = useState<{ id: string; nombre: string; activo: boolean }[]>([]);
+  const [reglas, setReglas] = useState<{ id: string; grupo_id: string | null }[]>([]);
   const [asignadas, setAsignadas] = useState<string[]>([]);
 
   useEffect(() => {
-    supabase.from('reglas_descuento').select('*').then(({ data }) => setReglas(data ?? []));
+    supabase.from('grupos_descuento').select('id, nombre, activo').order('nombre').then(({ data }) => setGrupos(data ?? []));
+    supabase.from('reglas_descuento').select('id, grupo_id').not('grupo_id', 'is', null).then(({ data }) => setReglas(data ?? []));
     supabase.from('cliente_reglas').select('regla_id').eq('cliente_id', clienteId).then(({ data }) => {
       setAsignadas(data?.map(d => d.regla_id) ?? []);
     });
   }, [clienteId, supabase]);
 
-  async function toggle(reglaId: string) {
-    if (asignadas.includes(reglaId)) {
-      await supabase.from('cliente_reglas').delete().match({ cliente_id: clienteId, regla_id: reglaId });
-      setAsignadas(asignadas.filter(id => id !== reglaId));
+  const idsDe = (gid: string) => reglas.filter(r => r.grupo_id === gid).map(r => r.id);
+  const activoEn = (gid: string) => { const ids = idsDe(gid); return ids.length > 0 && ids.every(id => asignadas.includes(id)); };
+
+  async function toggle(gid: string) {
+    const ids = idsDe(gid);
+    if (activoEn(gid)) {
+      await supabase.from('cliente_reglas').delete().eq('cliente_id', clienteId).in('regla_id', ids);
+      setAsignadas(asignadas.filter(id => !ids.includes(id)));
     } else {
-      await supabase.from('cliente_reglas').insert({ cliente_id: clienteId, regla_id: reglaId });
-      setAsignadas([...asignadas, reglaId]);
+      const faltan = ids.filter(id => !asignadas.includes(id));
+      if (faltan.length) await supabase.from('cliente_reglas').insert(faltan.map(regla_id => ({ cliente_id: clienteId, regla_id })));
+      setAsignadas([...asignadas, ...faltan]);
     }
   }
 
-  if (reglas.length === 0) return <span className="text-xs text-slate-400">No hay reglas</span>;
+  if (grupos.length === 0) return <span className="text-xs text-slate-400">No hay grupos de descuento</span>;
 
   return (
     <div className="flex flex-wrap gap-1 mt-1">
-      {reglas.map(r => (
-        <button 
-          key={r.id}
-          onClick={() => toggle(r.id)}
+      {grupos.map(g => (
+        <button
+          key={g.id}
+          onClick={() => toggle(g.id)}
           type="button"
           className={`text-[10px] px-2 py-1 rounded border transition-colors ${
-            asignadas.includes(r.id) 
-              ? 'bg-green-100 border-green-300 text-green-800 font-medium' 
+            activoEn(g.id)
+              ? 'bg-green-100 border-green-300 text-green-800 font-medium'
               : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
           }`}
         >
-          {r.nombre || `${r.cantidad_minima}+ (${r.descuento_pct}%)`}
+          {g.nombre}
         </button>
       ))}
     </div>

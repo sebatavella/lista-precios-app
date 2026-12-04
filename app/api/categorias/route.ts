@@ -44,6 +44,11 @@ export async function DELETE(req: Request) {
     error: `Esta categoría la usa una regla de descuento (${reglas.map((r: any) => r.nombre).join(', ')}). Cambiá la categoría de esa regla en Admin → Reglas de descuento y después borrala.`,
   }, { status: 409 });
 
+  const { data: enGrupos } = await admin.from('grupo_categorias').select('grupos_descuento(nombre)').eq('categoria_id', id);
+  if (enGrupos?.length) return NextResponse.json({
+    error: `Esta categoría está en un grupo de descuento (${enGrupos.map((g: any) => g.grupos_descuento?.nombre).filter(Boolean).join(', ')}). Sacala del grupo en Admin → Reglas de descuento y después borrala.`,
+  }, { status: 409 });
+
   const { count: productos } = await admin.from('productos').select('id', { count: 'exact', head: true }).eq('categoria_id', id);
   if (productos && !force) return NextResponse.json({ confirmar: true, productos }, { status: 409 });
   if (productos) {
