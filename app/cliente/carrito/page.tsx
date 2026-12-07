@@ -240,7 +240,7 @@ export default function CarritoPage() {
               {itemsUsd.map(item => (
                 <div key={item.producto_id} className="flex gap-3 items-center border-b border-slate-50 pb-3 last:border-0">
                   <div className="w-12 h-12 bg-slate-100 rounded flex-shrink-0 flex items-center justify-center text-[10px] text-slate-400">
-                    {item.imagen_url ? <img src={item.imagen_url} alt="" className="object-contain w-full h-full" /> : 'Sin foto'}
+                    {item.imagen_url ? <img src={item.imagen_url} alt="" className="object-contain w-full h-full" /> : <img src="/logo-hydrom.png" alt="" className="object-contain w-full h-full p-1 opacity-40" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-mono text-[10px] text-slate-500">{item.sku}</div>
@@ -278,7 +278,7 @@ export default function CarritoPage() {
               {itemsArs.map(item => (
                 <div key={item.producto_id} className="flex gap-3 items-center border-b border-slate-50 pb-3 last:border-0">
                   <div className="w-12 h-12 bg-slate-100 rounded flex-shrink-0 flex items-center justify-center text-[10px] text-slate-400">
-                    {item.imagen_url ? <img src={item.imagen_url} alt="" className="object-contain w-full h-full" /> : 'Sin foto'}
+                    {item.imagen_url ? <img src={item.imagen_url} alt="" className="object-contain w-full h-full" /> : <img src="/logo-hydrom.png" alt="" className="object-contain w-full h-full p-1 opacity-40" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-mono text-[10px] text-slate-500">{item.sku}</div>

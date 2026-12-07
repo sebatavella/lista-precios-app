@@ -28,7 +28,7 @@ export default function GrillaProductos({ productos }: Props) {
               {p.imagen_url ? (
                 <Image src={p.imagen_url} alt={p.nombre} width={300} height={200} className="object-contain w-full h-full p-2" />
               ) : (
-                <span className="text-xs text-slate-400">Sin imagen</span>
+                <Image src="/logo-hydrom.png" alt="Hydrom" width={160} height={60} className="object-contain w-2/5 h-auto opacity-40" />
               )}
               {p.imagen_url && p.imagen_generica && (
                 <span className="absolute bottom-1 left-1 right-1 text-center text-[10px] leading-tight text-slate-500 bg-white/80 rounded px-1 py-0.5">
