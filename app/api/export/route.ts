@@ -12,16 +12,24 @@ export async function GET() {
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
   if (!esAdmin(actor)) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
-  const { data: productos } = await admin
-    .from('productos')
-    .select(`
-      sku, nombre, descripcion, tipo, origen, moneda, precio_neto, iva_pct, imagen_url,
-      categorias!inner(nombre)
-    `)
-    .eq('activo', true)
-    .order('sku');
+  // Supabase devuelve como máximo 1000 filas por consulta: se pagina para exportar todo.
+  const productos: any[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await admin
+      .from('productos')
+      .select(`
+        sku, nombre, descripcion, tipo, origen, moneda, precio_neto, iva_pct, imagen_url, imagen_generica,
+        categorias!inner(nombre)
+      `)
+      .eq('activo', true)
+      .order('sku')
+      .range(desde, desde + 999);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    productos.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
 
-  const filas = (productos ?? []).map((p: any) => ({
+  const filas = productos.map((p: any) => ({
     sku: p.sku,
     nombre: p.nombre,
     descripcion: p.descripcion || '',
@@ -31,7 +39,8 @@ export async function GET() {
     moneda: p.moneda,
     precio_neto: p.precio_neto === null ? '' : p.precio_neto,
     iva_pct: p.iva_pct,
-    imagen_url: p.imagen_url || ''
+    imagen_url: p.imagen_url || '',
+    imagen_generica: p.imagen_generica ? 'si' : ''
   }));
 
   const ws = XLSX.utils.json_to_sheet(filas);
