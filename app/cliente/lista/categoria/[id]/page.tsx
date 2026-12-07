@@ -11,13 +11,15 @@ export default async function CategoriaPage({
   searchParams 
 }: { 
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ moneda?: string; q?: string }>;
+  searchParams: Promise<{ moneda?: string; q?: string; pagina?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await createClient();
   const moneda = sp.moneda || '';
   const q = sp.q?.trim() ?? '';
+  const POR_PAGINA = 60;
+  const pagina = Math.max(1, parseInt(sp.pagina ?? '1', 10) || 1);
   // Se quitan los caracteres que rompen el filtro de PostgREST (coma, paréntesis, comodines)
   const qSeguro = q.replace(/[,()%*\\]/g, ' ').trim();
   
@@ -83,11 +85,12 @@ export default async function CategoriaPage({
 
   let query = supabase
     .from('productos')
-    .select('*')
+    .select('*', { count: 'exact' })
     .in('categoria_id', idsProductos)
     .eq('activo', true)
     .order('nombre')
-    .limit(100);
+    .order('sku')
+    .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
 
   if (moneda) {
     query = query.eq('moneda', moneda);
@@ -96,7 +99,9 @@ export default async function CategoriaPage({
     query = query.or(`sku.ilike.%${qSeguro}%,nombre.ilike.%${qSeguro}%,tipo.ilike.%${qSeguro}%`);
   }
 
-  const { data: productos } = await query;
+  const { data: productos, count } = await query;
+  const totalProductos = count ?? productos?.length ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil(totalProductos / POR_PAGINA));
   const mostrarProductos = !tieneSubcats || !!q || (productos?.length ?? 0) > 0;
 
   return (
@@ -195,7 +200,7 @@ export default async function CategoriaPage({
         <div className="flex justify-between items-center mb-3">
           <h2 className="text-lg font-semibold">
             {q
-              ? `Resultados para "${q}" (${productos?.length ?? 0})`
+              ? `Resultados para "${q}" (${totalProductos})`
               : tieneSubcats ? 'Productos de esta sección' : 'Productos'}
           </h2>
           
@@ -223,6 +228,18 @@ export default async function CategoriaPage({
         </div>
 
         <GrillaProductos productos={productos ?? []} />
+
+        {totalPaginas > 1 && (
+          <div className="flex items-center justify-center gap-3 mt-6 text-sm">
+            {pagina > 1 ? (
+              <Link href={`${base}${qs({ moneda, pagina: String(pagina - 1) })}`} className="px-3 py-1.5 rounded-md bg-white border border-slate-200 hover:border-brand">← Anterior</Link>
+            ) : <span className="px-3 py-1.5 text-slate-300">← Anterior</span>}
+            <span className="text-slate-500">Página {pagina} de {totalPaginas} · {totalProductos} productos</span>
+            {pagina < totalPaginas ? (
+              <Link href={`${base}${qs({ moneda, pagina: String(pagina + 1) })}`} className="px-3 py-1.5 rounded-md bg-white border border-slate-200 hover:border-brand">Siguiente →</Link>
+            ) : <span className="px-3 py-1.5 text-slate-300">Siguiente →</span>}
+          </div>
+        )}
       </div>
       )}
     </div>
