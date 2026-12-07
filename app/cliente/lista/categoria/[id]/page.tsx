@@ -41,6 +41,7 @@ export default async function CategoriaPage({
     .from('categorias')
     .select('id, nombre, imagen_url, color')
     .eq('parent_id', cat.id)
+    .order('orden')
     .order('nombre');
 
   // Árbol completo de categorías (tabla chica): sirve para armar el camino
@@ -74,10 +75,16 @@ export default async function CategoriaPage({
     return t ? `?${t}` : '';
   };
 
+  // Categoría con subcategorías y sin búsqueda: solo se muestran las subcategorías
+  // (y los productos cargados directamente en esta categoría, si los hay).
+  // Con búsqueda, o en una categoría final, se incluyen todas las descendientes.
+  const tieneSubcats = (subcats?.length ?? 0) > 0;
+  const idsProductos = q || !tieneSubcats ? catIds : [cat.id];
+
   let query = supabase
     .from('productos')
     .select('*')
-    .in('categoria_id', catIds)
+    .in('categoria_id', idsProductos)
     .eq('activo', true)
     .order('nombre')
     .limit(100);
@@ -90,6 +97,7 @@ export default async function CategoriaPage({
   }
 
   const { data: productos } = await query;
+  const mostrarProductos = !tieneSubcats || !!q || (productos?.length ?? 0) > 0;
 
   return (
     <div className="space-y-6">
@@ -168,11 +176,27 @@ export default async function CategoriaPage({
       )}
 
       <div>
+      {/* BOTÓN DE DESCARGA DE LISTA DE PRECIOS */}
+        <div className="mb-4">
+          <a 
+            href={`/api/listas-precios/${cat.id}/pdf`} 
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-ghost inline-flex items-center gap-2 text-sm border border-slate-300 bg-white hover:bg-slate-50"
+          >
+            📄 Descargar Lista de Precios (PDF)
+          </a>
+        </div>
+        
+      </div>
+
+      {mostrarProductos && (
+      <div>
         <div className="flex justify-between items-center mb-3">
           <h2 className="text-lg font-semibold">
             {q
               ? `Resultados para "${q}" (${productos?.length ?? 0})`
-              : subcats?.length ? 'Productos de la sección' : 'Productos'}
+              : tieneSubcats ? 'Productos de esta sección' : 'Productos'}
           </h2>
           
           {/* Filtro por Moneda */}
@@ -198,20 +222,9 @@ export default async function CategoriaPage({
           </div>
         </div>
 
-        {/* BOTÓN DE DESCARGA DE LISTA DE PRECIOS */}
-        <div className="mb-4">
-          <a 
-            href={`/api/listas-precios/${cat.id}/pdf`} 
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-ghost inline-flex items-center gap-2 text-sm border border-slate-300 bg-white hover:bg-slate-50"
-          >
-            📄 Descargar Lista de Precios (PDF)
-          </a>
-        </div>
-        
         <GrillaProductos productos={productos ?? []} />
       </div>
+      )}
     </div>
   );
 }
