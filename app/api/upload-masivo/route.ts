@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { validarImagen } from '@/lib/archivos';
+import { validarImagen, skuDesdeNombreArchivo } from '@/lib/archivos';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function POST(req: Request) {
@@ -26,9 +26,9 @@ export async function POST(req: Request) {
   // (ej: "7.202.512.022.jpg"), así que solo se quita la última extensión.
   // También sirve un patrón con grupos "xxx": "7.202.xxx.xxx.jpg" aplica la misma foto a
   // todos los SKU que empiezan con 7.202 y todavía no tienen foto (salvo que se pida pisarlas).
-  // Se ignora un sufijo tipo " (1)" que agrega Windows al duplicar un archivo.
+  // Si el nombre trae la descripción después del SKU ("7.202.512.022 BG1A D 22.jpg"), se ignora.
   const nombreArchivo = file.name;
-  const sku = nombreArchivo.replace(/\.[^.]+$/, '').replace(/\s*\(\d+\)$/, '').trim();
+  const sku = skuDesdeNombreArchivo(nombreArchivo);
   if (!sku) return NextResponse.json({ error: 'El archivo no tiene nombre' }, { status: 400 });
   const esPatron = sku.split('.').some(seg => /^x+$/i.test(seg));
   const sobrescribir = formData.get('sobrescribir') === '1';

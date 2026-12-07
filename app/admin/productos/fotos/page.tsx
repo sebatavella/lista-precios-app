@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { skuDesdeNombreArchivo } from '@/lib/archivos';
 
 type Resultado = { archivo: string; ok: boolean; detalle: string };
 
@@ -39,7 +40,7 @@ export default function SubirFotosPage() {
     if (e.target.files) setArchivos(Array.from(e.target.files));
   };
 
-  const skuDe = (nombre: string) => nombre.replace(/\.[^.]+$/, '').replace(/\s*\(\d+\)$/, '').trim();
+  const skuDe = (nombre: string) => skuDesdeNombreArchivo(nombre);
   const esPatron = (nombre: string) => skuDe(nombre).split('.').some(s => /^x+$/i.test(s));
 
   const subirTodas = async () => {
@@ -90,7 +91,7 @@ export default function SubirFotosPage() {
           Seleccioná varias imágenes a la vez. El <strong>nombre del archivo</strong> indica a qué producto va:
         </p>
         <ul className="text-sm text-slate-600 mt-2 space-y-1 list-disc pl-5">
-          <li><strong>Un producto:</strong> el SKU exacto, por ejemplo <code>7.202.512.022.jpg</code>. Si ya tenía foto, la reemplaza.</li>
+          <li><strong>Un producto:</strong> el nombre empieza con el SKU, por ejemplo <code>7.202.512.022.jpg</code> o <code>7.202.512.022 BG1A D 22 EF8FL.jpg</code> (lo que viene después del SKU se ignora). Si ya tenía foto, la reemplaza.</li>
           <li>
             <strong>Una familia de productos:</strong> reemplazá los grupos finales por <code>xxx</code>, por ejemplo{' '}
             <code>7.202.xxx.xxx.jpg</code> pone la misma foto a todos los SKU que empiezan con 7.202.

@@ -16,3 +16,14 @@ export function validarImagen(
   if (file.size > maxMB * 1024 * 1024) return { ok: false, error: `La imagen supera los ${maxMB} MB.` };
   return { ok: true, ext, tipo: file.type };
 }
+
+
+// Saca el SKU del nombre del archivo. Acepta "7.202.512.022.jpg" y también
+// "7.202.512.022 BG1A D 22 EF8FL.jpg" (SKU seguido de la descripción): el SKU es
+// el primer "bloque con puntos" del nombre. Los patrones de familia ("7.202.xxx.xxx") también sirven.
+export function skuDesdeNombreArchivo(nombre: string): string {
+  const sinExt = nombre.replace(/\.(jpe?g|png|webp|gif)$/i, '').trim();
+  const m = sinExt.match(/^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+/);
+  const sku = (m ? m[0] : sinExt.split(/\s+/)[0]).replace(/\.+$/, '');
+  return sku.trim();
+}
