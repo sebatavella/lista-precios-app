@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import VendedoresManager from './manager';
-import { getActor, esAdmin } from '@/lib/authz';
+import { getActor, esAdmin, esStaff } from '@/lib/authz';
 
 export default async function VendedoresPage() {
   const supabase = await createClient();
@@ -14,7 +14,7 @@ export default async function VendedoresPage() {
   return (
     <div className="space-y-4 max-w-3xl">
       <h1 className="text-2xl font-semibold">Vendedores</h1>
-      <VendedoresManager vendedoresIniciales={vendedores ?? []} soloLectura={!actor || !esAdmin(actor)} />
+      <VendedoresManager vendedoresIniciales={vendedores ?? []} soloLectura={!actor || !esAdmin(actor)} puedeSuplencia={!!actor && esStaff(actor)} />
     </div>
   );
 }

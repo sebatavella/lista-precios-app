@@ -5,15 +5,41 @@ import { createClient } from '@/lib/supabase/client';
 type Vendedor = {
   id: string; nombre: string; email: string | null; telefono_whatsapp: string;
   activo: boolean; perfil_id: string | null; ve_todos_clientes: boolean;
+  suplente_id?: string | null; suplente_desde?: string | null; suplente_hasta?: string | null;
 };
 
-export default function VendedoresManager({ vendedoresIniciales, soloLectura = false }: { vendedoresIniciales: Vendedor[]; soloLectura?: boolean }) {
+const hoyAR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+const fmt = (d?: string | null) => (d ? d.split('-').reverse().join('/') : '');
+
+export default function VendedoresManager({ vendedoresIniciales, soloLectura = false, puedeSuplencia = false }: { vendedoresIniciales: Vendedor[]; soloLectura?: boolean; puedeSuplencia?: boolean }) {
   const supabase = createClient();
   const [vendedores, setVendedores] = useState<Vendedor[]>(vendedoresIniciales);
   const [form, setForm] = useState({ nombre: '', email: '', telefono: '', con_acceso: true, ve_todos_clientes: false });
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [licDe, setLicDe] = useState<Vendedor | null>(null);
+  const [lic, setLic] = useState({ suplente_id: '', desde: '', hasta: '' });
+
+  async function guardarLicencia(quitar = false) {
+    if (!licDe) return;
+    setError(null); setOk(null);
+    const res = await fetch('/api/vendedores/suplente', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vendedor_id: licDe.id, suplente_id: quitar ? null : lic.suplente_id, desde: lic.desde || null, hasta: lic.hasta }),
+    });
+    const j = await res.json();
+    if (!res.ok) { setError(j.error ?? 'Error'); return; }
+    setOk(quitar ? `Se quitó la suplencia de ${licDe.nombre}.` : `Listo: durante la licencia de ${licDe.nombre} lo cubre quien elegiste.`);
+    setLicDe(null); await cargar();
+  }
+  function abrirLicencia(v: Vendedor) {
+    setLicDe(v);
+    setLic({ suplente_id: v.suplente_id ?? '', desde: v.suplente_desde ?? '', hasta: v.suplente_hasta ?? '' });
+  }
+  const nombreDe = (id?: string | null) => vendedores.find(x => x.id === id)?.nombre ?? '—';
+  const vigente = (v: Vendedor) => !!v.suplente_id && !!v.suplente_hasta && v.suplente_hasta >= hoyAR() && (!v.suplente_desde || v.suplente_desde <= hoyAR());
+  const programada = (v: Vendedor) => !!v.suplente_id && !!v.suplente_hasta && v.suplente_hasta >= hoyAR() && !vigente(v);
 
   async function cargar() {
     const { data } = await supabase.from('vendedores').select('*')
@@ -128,10 +154,42 @@ export default function VendedoresManager({ vendedoresIniciales, soloLectura = f
       {error && <p className="text-sm text-red-600 break-all">{error}</p>}
       {ok && <p className="text-sm text-green-700 break-all">{ok}</p>}
 
+      {licDe && (
+        <div className="card space-y-3 border-amber-300">
+          <h3 className="font-semibold">Licencia de {licDe.nombre}</h3>
+          <p className="text-xs text-slate-500">
+            Mientras dure, los avisos de pedidos de sus clientes por WhatsApp van al suplente y el suplente puede ver y gestionar esos clientes.
+            Al pasar la fecha "hasta" vuelve todo a {licDe.nombre} automáticamente.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-sm font-medium">Suplente</label>
+              <select className="input" value={lic.suplente_id} onChange={e => setLic({ ...lic, suplente_id: e.target.value })}>
+                <option value="">— elegir —</option>
+                {vendedores.filter(x => x.id !== licDe.id && x.activo).map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-medium">Desde (opcional)</label>
+              <input type="date" className="input" value={lic.desde} onChange={e => setLic({ ...lic, desde: e.target.value })} />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Hasta (inclusive)</label>
+              <input type="date" className="input" value={lic.hasta} onChange={e => setLic({ ...lic, hasta: e.target.value })} />
+            </div>
+          </div>
+          <div className="flex gap-3 items-center">
+            <button onClick={() => guardarLicencia()} disabled={!lic.suplente_id || !lic.hasta} className="btn-primary">Guardar</button>
+            {licDe.suplente_id && <button onClick={() => guardarLicencia(true)} className="text-sm text-red-600 underline">Quitar suplencia</button>}
+            <button onClick={() => setLicDe(null)} className="text-sm text-slate-500 underline">Cancelar</button>
+          </div>
+        </div>
+      )}
+
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-slate-500">
-            <tr><th className="py-2">Nombre</th><th>Email</th><th>Celular</th><th>Usuario</th><th>Ve</th><th>Activo</th><th></th></tr>
+            <tr><th className="py-2">Nombre</th><th>Email</th><th>Celular</th><th>Usuario</th><th>Ve</th><th>Activo</th>{puedeSuplencia && <th>Licencia</th>}<th></th></tr>
           </thead>
           <tbody>
             {vendedores.map(v => (
@@ -163,13 +221,26 @@ export default function VendedoresManager({ vendedoresIniciales, soloLectura = f
                         {v.activo ? 'Sí' : 'No'}
                       </button>}
                 </td>
+                {puedeSuplencia && (
+                  <td className="text-xs">
+                    {(vigente(v) || programada(v)) && (
+                      <div className={vigente(v) ? 'text-amber-700' : 'text-slate-500'}>
+                        {vigente(v) ? 'De licencia' : 'Programada'}: lo cubre {nombreDe(v.suplente_id)}
+                        {' '}({v.suplente_desde ? `${fmt(v.suplente_desde)} al ` : 'hasta el '}{fmt(v.suplente_hasta)})
+                      </div>
+                    )}
+                    <button onClick={() => abrirLicencia(v)} className="text-brand underline">
+                      {v.suplente_id && v.suplente_hasta && v.suplente_hasta >= hoyAR() ? 'Cambiar' : 'Designar suplente'}
+                    </button>
+                  </td>
+                )}
                 <td className="text-right">
                   {!soloLectura && <button onClick={() => borrar(v)} className="text-xs text-red-600 underline">{v.perfil_id ? 'Dar de baja' : 'Borrar'}</button>}
                 </td>
               </tr>
             ))}
             {vendedores.length === 0 && (
-              <tr><td colSpan={7} className="py-6 text-center text-slate-400">Todavía no cargaste vendedores.</td></tr>
+              <tr><td colSpan={8} className="py-6 text-center text-slate-400">Todavía no cargaste vendedores.</td></tr>
             )}
           </tbody>
         </table>

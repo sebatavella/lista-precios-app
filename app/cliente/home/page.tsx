@@ -1,3 +1,4 @@
+import { telefonoVendedorEfectivo } from '@/lib/suplencias';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -37,8 +38,7 @@ export default async function ClienteHomePage() {
     }
     let numVendedor = '';
     if (cli.vendedor_id) {
-      const { data: v } = await admin.from('vendedores').select('telefono_whatsapp').eq('id', cli.vendedor_id).maybeSingle();
-      numVendedor = soloDigitos(v?.telefono_whatsapp);
+      numVendedor = soloDigitos(await telefonoVendedorEfectivo(admin, cli.vendedor_id));
     }
     if (numVendedor) waNum = numVendedor;
     else if (distId) {

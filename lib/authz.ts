@@ -2,6 +2,7 @@ import type { User } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
+import { fichasCubiertas } from '@/lib/suplencias';
 
 // Las server actions y las rutas /api son endpoints públicos: cualquiera con sesión
 // (o sin ella) puede invocarlos. Estas funciones cortan la ejecución si quien llama
@@ -91,7 +92,7 @@ async function duenoDe(pedidoId: string): Promise<Dueno | null> {
 // Equipo de un distribuidor: vendedores con usuario propio
 // ---------------------------------------------------------------------
 // distribuidorId = null: vendedor de Hydrom (sus clientes son los clientes directos)
-export type AlcanceVendedor = { fichaId: string; distribuidorId: string | null; veTodos: boolean };
+export type AlcanceVendedor = { fichaId: string; distribuidorId: string | null; veTodos: boolean; fichasIds: string[] };
 
 // Si el actor es un vendedor activo de un distribuidor, devuelve a qué distribuidor
 // pertenece y si puede ver todos sus clientes o solo los que tiene asignados.
@@ -104,7 +105,9 @@ export async function alcanceVendedor(actor: Actor): Promise<AlcanceVendedor | n
     .eq('perfil_id', actor.user.id)
     .maybeSingle();
   if (!v || !v.activo) return null;
-  return { fichaId: v.id, distribuidorId: v.distribuidor_id ?? null, veTodos: v.ve_todos_clientes === true };
+  // Además de sus clientes, ve los de los vendedores a los que está cubriendo por licencia
+  const cubiertas = await fichasCubiertas(admin, v.id);
+  return { fichaId: v.id, distribuidorId: v.distribuidor_id ?? null, veTodos: v.ve_todos_clientes === true, fichasIds: [v.id, ...cubiertas] };
 }
 
 // ¿Este cliente le corresponde gestionar al distribuidor / vendedor?
@@ -112,7 +115,7 @@ function clienteEnAlcance(
   actor: Actor, alc: AlcanceVendedor | null, c: Pick<Dueno, 'distribuidor_id' | 'vendedor_id'>
 ) {
   if (actor.rol === 'distribuidor') return !!c.distribuidor_id && c.distribuidor_id === actor.user.id;
-  if (alc) return c.distribuidor_id === alc.distribuidorId && (alc.veTodos || c.vendedor_id === alc.fichaId);
+  if (alc) return c.distribuidor_id === alc.distribuidorId && (alc.veTodos || (!!c.vendedor_id && alc.fichasIds.includes(c.vendedor_id)));
   return false;
 }
 
@@ -135,12 +138,12 @@ export async function clientesGestionados(actor: Actor): Promise<string[] | null
       // y distribuidores directos, nunca otros vendedores ni administradores.
       let q = admin.from('clientes').select('id, profiles!inner(rol)')
         .is('distribuidor_id', null).in('profiles.rol', ['cliente', 'distribuidor']);
-      if (!alc.veTodos) q = q.eq('vendedor_id', alc.fichaId);
+      if (!alc.veTodos) q = q.in('vendedor_id', alc.fichasIds);
       const { data } = await q;
       return (data ?? []).map((c: any) => c.id as string);
     }
     let q = admin.from('clientes').select('id').eq('distribuidor_id', alc.distribuidorId);
-    if (!alc.veTodos) q = q.eq('vendedor_id', alc.fichaId);
+    if (!alc.veTodos) q = q.in('vendedor_id', alc.fichasIds);
     const { data } = await q;
     return (data ?? []).map(c => c.id);
   }

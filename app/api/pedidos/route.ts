@@ -1,3 +1,4 @@
+import { telefonoVendedorEfectivo } from '@/lib/suplencias';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -69,7 +70,9 @@ export async function POST(req: Request) {
   
   if (!cliente) return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
 
-  const telefonoVendedor = cliente.vendedores?.telefono_whatsapp 
+  // Si el vendedor está de licencia, el aviso va al celular de su suplente
+  const telefonoVendedor = (await telefonoVendedorEfectivo(admin, cliente.vendedor_id))
+    ?? cliente.vendedores?.telefono_whatsapp
     ?? (await admin.from('config').select('value').eq('key', 'whatsapp_default').single()).data?.value?.replace(/"/g, '')
     ?? '';
 
