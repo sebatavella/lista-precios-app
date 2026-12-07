@@ -24,15 +24,20 @@ export async function POST(req: Request) {
 
   // El nombre del archivo (sin la extensión final) es el SKU. Los SKU llevan puntos
   // (ej: "7.202.512.022.jpg"), así que solo se quita la última extensión.
+  // También sirve un patrón con grupos "xxx": "7.202.xxx.xxx.jpg" aplica la misma foto a
+  // todos los SKU que empiezan con 7.202 y todavía no tienen foto (salvo que se pida pisarlas).
+  // Se ignora un sufijo tipo " (1)" que agrega Windows al duplicar un archivo.
   const nombreArchivo = file.name;
-  const sku = nombreArchivo.replace(/\.[^.]+$/, '').trim();
+  const sku = nombreArchivo.replace(/\.[^.]+$/, '').replace(/\s*\(\d+\)$/, '').trim();
   if (!sku) return NextResponse.json({ error: 'El archivo no tiene nombre' }, { status: 400 });
+  const esPatron = sku.split('.').some(seg => /^x+$/i.test(seg));
+  const sobrescribir = formData.get('sobrescribir') === '1';
 
   // Generar un nombre único para el archivo en Storage
   const fileName = `${Date.now()}-${sku.replace(/[^\w.-]/g, '_')}.${v.ext}`;
 
   // 1. Subir a Supabase Storage
-  const { data: uploadData, error: uploadError } = await admin.storage
+  const { error: uploadError } = await admin.storage
     .from('productos')
     .upload(fileName, file, { contentType: v.tipo });
 
@@ -41,18 +46,28 @@ export async function POST(req: Request) {
   // 2. Obtener URL pública
   const { data: urlData } = admin.storage.from('productos').getPublicUrl(fileName);
 
-  // 3. Actualizar el producto en la base de datos
-  const { data: actualizados, error: dbError } = await admin
-    .from('productos')
-    .update({ imagen_url: urlData.publicUrl })
-    .eq('sku', sku)
-    .select('id');
+  // 3. Actualizar el/los producto(s) en la base de datos
+  let q = admin.from('productos').update({ imagen_url: urlData.publicUrl });
+  if (esPatron) {
+    const like = sku.split('.').map(seg => (/^x+$/i.test(seg) ? '%' : seg)).join('.');
+    q = q.like('sku', like);
+    if (!sobrescribir) q = q.is('imagen_url', null);
+  } else {
+    q = q.eq('sku', sku);
+  }
+  const { data: actualizados, error: dbError } = await q.select('id');
 
-  if (dbError) return NextResponse.json({ error: dbError.message }, { status: 500 });
+  if (dbError) {
+    await admin.storage.from('productos').remove([fileName]);
+    return NextResponse.json({ error: dbError.message }, { status: 500 });
+  }
   if (!actualizados || actualizados.length === 0) {
     await admin.storage.from('productos').remove([fileName]);
-    return NextResponse.json({ error: `No existe un producto con SKU "${sku}"` }, { status: 404 });
+    const msg = esPatron
+      ? `Ningún producto sin foto coincide con "${sku}"`
+      : `No existe un producto con SKU "${sku}"`;
+    return NextResponse.json({ error: msg }, { status: 404 });
   }
 
-  return NextResponse.json({ ok: true, sku, url: urlData.publicUrl });
+  return NextResponse.json({ ok: true, sku, url: urlData.publicUrl, actualizados: actualizados.length });
 }
