@@ -42,14 +42,13 @@ export async function GET(
   }
 
   // 2. Obtener los productos de esta categoría Y SUS SUBCATEGORÍAS
-  const { data: subcats } = await supabase
-    .from('categorias')
-    .select('id')
-    .eq('parent_id', categoria_id);
-
-  const idsCategorias = [categoria_id];
-  if (subcats) {
-    subcats.forEach(s => idsCategorias.push(s.id));
+  // Todas las descendientes (a cualquier profundidad)
+  const { data: todasCats } = await supabase.from('categorias').select('id, parent_id');
+  const idsCategorias: string[] = [categoria_id];
+  for (let i = 0; i < idsCategorias.length; i++) {
+    for (const c of todasCats ?? []) {
+      if (c.parent_id === idsCategorias[i] && !idsCategorias.includes(c.id)) idsCategorias.push(c.id);
+    }
   }
 
   const { data: productos } = await supabase
