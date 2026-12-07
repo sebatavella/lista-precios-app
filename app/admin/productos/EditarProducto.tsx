@@ -73,7 +73,7 @@ export default function EditarProducto({ producto }: { producto: Producto }) {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-sm font-medium">Precio Neto ({producto.moneda})</label>
+            <label className="text-sm font-medium">Precio de lista ({producto.moneda})</label>
             <input className="input" type="number" step="0.01"
               value={form.precio_neto ?? ''}
               onChange={e => setForm({ ...form, precio_neto: e.target.value === '' ? null : Number(e.target.value) })}

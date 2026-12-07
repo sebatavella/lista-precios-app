@@ -173,7 +173,7 @@ export default function ConfiguradorBombasPage() {
             </div>
             <div className="text-right">
               <div className="text-2xl font-bold text-brand">{formatMoney(producto.precio_neto, producto.moneda)}</div>
-              <div className="text-xs text-slate-400 uppercase">Precio Neto</div>
+              <div className="text-xs text-slate-400 uppercase">Precio de lista unitario</div>
             </div>
           </div>
           <div className="flex gap-2 mt-4">

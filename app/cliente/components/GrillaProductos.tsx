@@ -1,4 +1,4 @@
-import { formatMoney } from '@/lib/utils';
+import { formatMoney, etiquetaPrecioLista } from '@/lib/utils';
 import AgregarCarritoBoton from './AgregarCarritoBoton';
 import ConsultarWhatsAppBoton from './ConsultarWhatsAppBoton';
 import Image from 'next/image';
@@ -56,7 +56,7 @@ export default function GrillaProductos({ productos }: Props) {
                 {precioNeto !== null ? (
                   <div>
                     <div className="text-lg font-bold text-slate-900">{formatMoney(precioNeto, p.moneda)}</div>
-                    <div className="text-[10px] text-slate-400 uppercase tracking-wider">Precio Neto</div>
+                    <div className="text-[10px] text-slate-400 uppercase tracking-wider">{etiquetaPrecioLista(p)}</div>
                   </div>
                 ) : (
                   <div className="text-sm font-medium text-amber-600">Consultar precio</div>

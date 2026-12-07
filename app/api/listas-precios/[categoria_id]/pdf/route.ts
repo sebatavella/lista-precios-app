@@ -96,7 +96,7 @@ export async function GET(
 
   autoTable(doc, {
     startY: 54,
-    head: [['SKU', 'Producto', 'Tipo', 'Precio Neto']],
+    head: [['SKU', 'Producto', 'Tipo', 'Precio de lista']],
     body: tablaData,
     theme: 'grid',
     headStyles: { fillColor: [30, 64, 175] },
@@ -113,7 +113,7 @@ export async function GET(
   let finalY = (doc as any).lastAutoTable.finalY + 10;
   doc.setFontSize(8);
   doc.setTextColor(150);
-  doc.text('Precios netos. IVA no incluido. Sujeto a cambios sin previo aviso.', 14, finalY);
+  doc.text('Precios de lista. IVA no incluido. Sujeto a cambios sin previo aviso.', 14, finalY);
 
   // Devolver el PDF
   const pdfBuffer = Buffer.from(doc.output('arraybuffer'));

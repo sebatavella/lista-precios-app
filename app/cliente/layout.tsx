@@ -121,7 +121,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
             <div className="flex gap-4 items-center">
               <Link href="/terminos" target="_blank" className="hover:text-brand underline">Términos y Condiciones</Link>
               <span className="text-slate-300">|</span>
-              <span>Precios netos. IVA no incluido.</span>
+              <span>Precios de lista. IVA no incluido.</span>
             </div>
           </div>
         </footer>

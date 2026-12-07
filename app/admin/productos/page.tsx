@@ -63,7 +63,7 @@ export default async function AdminProductosPage({
               <th>Tipo</th>
               <th>Origen</th>
               <th>Moneda</th>
-              <th className="text-right">Precio Neto</th>
+              <th className="text-right">Precio de lista</th>
               <th className="text-right">Acciones</th> {/* <-- COLUMNA AGREGADA */}
             </tr>
           </thead>
