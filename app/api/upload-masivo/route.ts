@@ -47,7 +47,8 @@ export async function POST(req: Request) {
   const { data: urlData } = admin.storage.from('productos').getPublicUrl(fileName);
 
   // 3. Actualizar el/los producto(s) en la base de datos
-  let q = admin.from('productos').update({ imagen_url: urlData.publicUrl });
+  // Foto de familia (patrón xxx) = imagen genérica ilustrativa; foto por SKU exacto = imagen propia.
+  let q = admin.from('productos').update({ imagen_url: urlData.publicUrl, imagen_generica: esPatron });
   if (esPatron) {
     const like = sku.split('.').map(seg => (/^x+$/i.test(seg) ? '%' : seg)).join('.');
     q = q.like('sku', like);
@@ -69,5 +70,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: msg }, { status: 404 });
   }
 
-  return NextResponse.json({ ok: true, sku, url: urlData.publicUrl, actualizados: actualizados.length });
+  return NextResponse.json({ ok: true, sku, url: urlData.publicUrl, actualizados: actualizados.length, generica: esPatron });
 }

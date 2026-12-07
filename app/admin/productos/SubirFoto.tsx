@@ -26,7 +26,7 @@ export default function SubirFoto({
     
     if (res.ok) {
       // Actualizamos el producto con la nueva URL
-      await supabase.from('productos').update({ imagen_url: json.url }).eq('id', productoId);
+      await supabase.from('productos').update({ imagen_url: json.url, imagen_generica: false }).eq('id', productoId);
       setUrl(json.url);
     } else {
       alert('Error al subir la foto');

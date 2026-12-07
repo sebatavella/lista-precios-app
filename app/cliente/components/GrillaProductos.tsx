@@ -24,11 +24,16 @@ export default function GrillaProductos({ productos }: Props) {
         return (
           <div key={p.id} className="card flex flex-col hover:shadow-md transition-shadow">
             {/* Imagen grande */}
-            <div className="w-full h-40 bg-white rounded-t-md flex items-center justify-center overflow-hidden border-b border-slate-100 mb-3">
+            <div className="relative w-full h-40 bg-white rounded-t-md flex items-center justify-center overflow-hidden border-b border-slate-100 mb-3">
               {p.imagen_url ? (
                 <Image src={p.imagen_url} alt={p.nombre} width={300} height={200} className="object-contain w-full h-full p-2" />
               ) : (
                 <span className="text-xs text-slate-400">Sin imagen</span>
+              )}
+              {p.imagen_url && p.imagen_generica && (
+                <span className="absolute bottom-1 left-1 right-1 text-center text-[10px] leading-tight text-slate-500 bg-white/80 rounded px-1 py-0.5">
+                  Imagen ilustrativa genérica
+                </span>
               )}
             </div>
 

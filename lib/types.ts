@@ -13,6 +13,7 @@ export interface Producto {
   precio_neto: number | null;  // <-- puede ser null (consultar)
   iva_pct: number;
   imagen_url: string | null;
+  imagen_generica?: boolean;
   activo: boolean;
 }
 
