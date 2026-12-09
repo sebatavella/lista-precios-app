@@ -52,11 +52,11 @@ export default async function ListaHomePage({
             style={{ borderTop: `4px solid ${cat.color || '#1e40af'}` }}
           >
             {/* Foto de la categoría */}
-            <div className="h-32 w-full bg-slate-100 flex items-center justify-center overflow-hidden">
+            <div className="h-40 w-full bg-white flex items-center justify-center overflow-hidden">
               {cat.imagen_url ? (
-                <img src={cat.imagen_url} alt={cat.nombre} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                <img src={cat.imagen_url} alt={cat.nombre} className="w-full h-full object-contain group-hover:scale-105 transition-transform" />
               ) : (
-                <span className="text-4xl">📦</span>
+                <span className="text-4xl bg-slate-100 w-full h-full flex items-center justify-center">📦</span>
               )}
             </div>
             

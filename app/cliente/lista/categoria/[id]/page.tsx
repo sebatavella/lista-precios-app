@@ -152,11 +152,11 @@ export default async function CategoriaPage({
                   className="card hover:shadow-md transition-shadow group flex flex-col overflow-hidden"
                   style={{ borderTop: `4px solid ${color}` }}
                 >
-                  <div className="h-28 w-full bg-slate-100 flex items-center justify-center overflow-hidden">
+                  <div className="h-36 w-full bg-white flex items-center justify-center overflow-hidden">
                     {sub.imagen_url ? (
-                      <img src={sub.imagen_url} alt={sub.nombre} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                      <img src={sub.imagen_url} alt={sub.nombre} className="w-full h-full object-contain group-hover:scale-105 transition-transform" />
                     ) : (
-                      <span className="text-3xl">📦</span>
+                      <span className="text-3xl bg-slate-100 w-full h-full flex items-center justify-center">📦</span>
                     )}
                   </div>
                   <div className="p-3 text-sm font-medium text-center group-hover:underline">{sub.nombre}</div>
