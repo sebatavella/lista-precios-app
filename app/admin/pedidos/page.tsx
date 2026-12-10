@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 export default async function AdminPedidosPage({
   searchParams
-}: { searchParams: Promise<{ estado?: string; q?: string; desde?: string; hasta?: string }> }) {
+}: { searchParams: Promise<{ estado?: string; q?: string; desde?: string; hasta?: string; vendedor?: string; sin_atender?: string }> }) {
   const supabase = await createClient();
   const admin = createAdminClient();
   
@@ -14,6 +14,11 @@ export default async function AdminPedidosPage({
   const q = sp.q || '';
   const desde = sp.desde || '';
   const hasta = sp.hasta || '';
+  const vendedorFiltro = sp.vendedor || '';
+  const soloSinAtender = sp.sin_atender === '1';
+  // Un pedido pendiente que lleva más de estas horas sin respuesta se marca como "sin atender"
+  const HORAS_ALERTA = 24;
+  const limiteAlerta = new Date(Date.now() - HORAS_ALERTA * 3600 * 1000).toISOString();
 
   // 1. Obtenemos los IDs de los clientes directos (sin distribuidor)
   const { data: clientesDirectos } = await admin
@@ -32,9 +37,13 @@ export default async function AdminPedidosPage({
     .order('created_at', { ascending: false })
     .limit(100);
 
-  if (estadoFiltro !== 'todos') {
+  if (soloSinAtender) {
+    query = query.eq('estado', 'pendiente').lte('created_at', limiteAlerta);
+  } else if (estadoFiltro !== 'todos') {
     query = query.eq('estado', estadoFiltro);
   }
+  if (vendedorFiltro === 'ninguno') query = query.is('vendedor_id', null);
+  else if (vendedorFiltro) query = query.eq('vendedor_id', vendedorFiltro);
 
   if (q) {
     if (!isNaN(Number(q))) {
@@ -49,6 +58,30 @@ export default async function AdminPedidosPage({
 
   const { data: pedidos } = await query;
 
+  // Vendedores de Hydrom (para el filtro) y cuántos pedidos pendientes llevan demasiado sin respuesta
+  const { data: vendedores } = await admin
+    .from('vendedores')
+    .select('id, nombre')
+    .is('distribuidor_id', null)
+    .order('nombre');
+  const { count: cantSinAtender } = await admin
+    .from('pedidos')
+    .select('id', { count: 'exact', head: true })
+    .eq('tipo_documento', 'pedido')
+    .in('cliente_id', idsDirectos)
+    .eq('es_eventual', false)
+    .eq('estado', 'pendiente')
+    .lte('created_at', limiteAlerta);
+
+  const antiguedad = (iso: string) => {
+    const h = Math.floor((Date.now() - new Date(iso).getTime()) / 3600000);
+    return h < 24 ? `${h} h` : `${Math.floor(h / 24)} d`;
+  };
+  const qs = (extra: Record<string, string>) => {
+    const base: Record<string, string> = { estado: estadoFiltro, q, desde, hasta, vendedor: vendedorFiltro, ...extra };
+    return '?' + Object.entries(base).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -57,7 +90,7 @@ export default async function AdminPedidosPage({
           {['pendiente', 'confirmado', 'rechazado', 'todos'].map(e => (
             <Link 
               key={e} 
-              href={`/admin/pedidos?estado=${e}&q=${q}&desde=${desde}&hasta=${hasta}`}
+              href={`/admin/pedidos${qs({ estado: e, sin_atender: '' })}`}
               className={`px-3 py-1.5 rounded-md capitalize ${estadoFiltro === e ? 'bg-brand text-white' : 'bg-white border border-slate-200 hover:bg-slate-50'}`}
             >
               {e}
@@ -66,10 +99,29 @@ export default async function AdminPedidosPage({
         </div>
       </div>
 
-      <form className="card grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+      {!!cantSinAtender && (
+        <div className="rounded-md border border-red-200 bg-red-50 text-red-800 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2">
+          <span>
+            ⚠️ <b>{cantSinAtender}</b> pedido{cantSinAtender === 1 ? '' : 's'} pendiente{cantSinAtender === 1 ? '' : 's'} sin atender hace más de {HORAS_ALERTA} horas.
+          </span>
+          {soloSinAtender
+            ? <Link href="/admin/pedidos?estado=pendiente" className="underline font-medium">Ver todos los pendientes</Link>
+            : <Link href="/admin/pedidos?estado=pendiente&sin_atender=1" className="underline font-medium">Ver cuáles son</Link>}
+        </div>
+      )}
+
+      <form className="card grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
         <div>
           <label className="text-xs font-medium text-slate-500">Buscar (N° o Email)</label>
           <input name="q" defaultValue={q} placeholder="Ej: 123" className="input text-sm" />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-500">Vendedor</label>
+          <select name="vendedor" defaultValue={vendedorFiltro} className="input text-sm">
+            <option value="">Todos</option>
+            <option value="ninguno">Sin vendedor</option>
+            {vendedores?.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
         </div>
         <div>
           <label className="text-xs font-medium text-slate-500">Desde</label>
@@ -82,6 +134,7 @@ export default async function AdminPedidosPage({
         <div className="flex gap-2">
           <input type="hidden" name="estado" value={estadoFiltro} />
           <button type="submit" className="btn-primary w-full">Filtrar</button>
+          {soloSinAtender && <input type="hidden" name="sin_atender" value="1" />}
           <Link href={`/admin/pedidos?estado=${estadoFiltro}`} className="btn-ghost">Limpiar</Link>
         </div>
       </form>
@@ -97,6 +150,7 @@ export default async function AdminPedidosPage({
               <th>Moneda</th>
               <th className="text-right">Total</th>
               <th>Estado</th>
+              <th>Espera</th>
               <th></th>
             </tr>
           </thead>
@@ -118,6 +172,9 @@ export default async function AdminPedidosPage({
                     {p.estado}
                   </span>
                 </td>
+                <td className={p.estado === 'pendiente' ? (p.created_at <= limiteAlerta ? 'text-red-600 font-medium' : 'text-slate-500') : 'text-slate-300'}>
+                  {p.estado === 'pendiente' ? antiguedad(p.created_at) : '—'}
+                </td>
                 <td className="text-right">
                   <Link href={`/admin/pedidos/${p.id}`} className="text-brand hover:underline text-xs">
                     Ver detalle
@@ -126,7 +183,7 @@ export default async function AdminPedidosPage({
               </tr>
             ))}
             {(!pedidos || pedidos.length === 0) && (
-              <tr><td colSpan={8} className="py-8 text-center text-slate-400">No hay pedidos que coincidan.</td></tr>
+              <tr><td colSpan={9} className="py-8 text-center text-slate-400">No hay pedidos que coincidan.</td></tr>
             )}
           </tbody>
         </table>
