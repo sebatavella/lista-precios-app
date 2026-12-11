@@ -14,6 +14,7 @@ const links: [string, string][] = [
   ['Subir Fotos', '/admin/productos/fotos'],
   ['Categorías', '/admin/categorias'],
   ['Fotos de categorías', '/admin/categorias/fotos'],
+  ['Logos de marcas', '/admin/aplicaciones/logos'],
   ['Reglas', '/admin/reglas'],
   ['Clientes', '/admin/clientes'],
   ['Vendedores', '/admin/vendedores'],

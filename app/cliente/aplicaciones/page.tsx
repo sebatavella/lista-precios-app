@@ -23,6 +23,8 @@ export default async function AplicacionesPage({
   const admin = createAdminClient();
   const { data: todas } = await admin.from('aplicaciones').select('marca, familia').order('marca');
   const marcas = Array.from(new Set((todas ?? []).map(a => a.marca))).sort((a, b) => a.localeCompare(b, 'es'));
+  const { data: logosData } = await admin.from('aplicaciones_marcas').select('marca, logo_url');
+  const logos = new Map((logosData ?? []).filter(l => l.logo_url).map(l => [l.marca, l.logo_url as string]));
   const cuentaMarca = (m: string) => (todas ?? []).filter(a => a.marca === m).length;
 
   const modoBusqueda = !!q;
@@ -80,12 +82,21 @@ export default async function AplicacionesPage({
 
       {/* Botones de marcas */}
       <div className="flex flex-wrap gap-2">
-        {marcas.map(m => (
-          <Link key={m} href={hrefMarca(m)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${modoMarca && marca === m ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200 hover:border-brand hover:text-brand'}`}>
-            {m} <span className={`text-[10px] ${modoMarca && marca === m ? 'text-blue-100' : 'text-slate-400'}`}>{cuentaMarca(m)}</span>
-          </Link>
-        ))}
+        {marcas.map(m => {
+          const activa = modoMarca && marca === m;
+          const logo = logos.get(m);
+          return (
+            <Link key={m} href={hrefMarca(m)} title={m}
+              className={`flex flex-col items-center justify-center gap-1 rounded-lg border transition-colors ${logo ? 'w-28 h-20 px-2 py-1.5' : 'px-4 py-2'} ${activa ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200 hover:border-brand hover:text-brand'}`}>
+              {logo && (
+                <span className={`flex-1 flex items-center justify-center w-full min-h-0 ${activa ? 'bg-white rounded px-1' : ''}`}>
+                  <img src={logo} alt="" className="max-h-9 max-w-full object-contain" />
+                </span>
+              )}
+              <span className={`text-xs font-medium text-center leading-tight ${logo ? 'line-clamp-1' : 'text-sm'}`}>{m}</span>
+            </Link>
+          );
+        })}
         {marcas.length === 0 && <p className="text-sm text-slate-500">Todavía no hay una guía de aplicaciones cargada.</p>}
       </div>
 
@@ -169,6 +180,9 @@ export default async function AplicacionesPage({
       ))}
 
       {modoBusqueda && filas.length === 0 && <div className="card text-center text-slate-400 py-8">No encontramos ese modelo en la guía. Probá con otra parte del nombre o buscá en la lista de precios.</div>}
+      <p className="text-[11px] text-slate-400 border-t border-slate-100 pt-3">
+        Las marcas, logos y nombres de equipos mencionados pertenecen a sus respectivos titulares y se muestran únicamente para indicar la aplicación (compatibilidad) de los productos Hydrom. Hydrom no es fabricante oficial ni está afiliado a dichas marcas. Verificá siempre el modelo y la configuración del equipo antes de comprar.
+      </p>
     </div>
   );
 }
