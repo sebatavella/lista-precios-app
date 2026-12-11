@@ -10,6 +10,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
   const router = useRouter();
   const supabase = createClient();
   const [loading, setLoading] = useState(true);
+  const [menuAbierto, setMenuAbierto] = useState(false);
   const [logoDistribuidor, setLogoDistribuidor] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
   const [esVendedor, setEsVendedor] = useState(false);
@@ -44,19 +45,24 @@ export default function DistribuidorLayout({ children }: { children: React.React
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200" style={colorMarca ? { borderTop: `4px solid ${colorMarca}` } : undefined}>
-        <div className="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
-          <Link href="/distribuidor" className="flex items-center gap-4">
-            <Image src="/logo-hydrom.png" alt="Hydrom" width={120} height={60} className="h-14 w-auto object-contain" priority />
+        <div className="max-w-7xl mx-auto px-4 py-2 min-h-20 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link href="/distribuidor" className="flex items-center gap-3 min-w-0 shrink-0 max-w-[75%] lg:max-w-[40%]">
+            <Image src="/logo-hydrom.png" alt="Hydrom" width={120} height={60} className="h-10 sm:h-14 w-auto object-contain shrink-0" priority />
             {logoDistribuidor && (
               <>
                 <span className="text-slate-300 text-xl">|</span>
-                <img src={logoDistribuidor} alt="Distribuidor" className="h-12 w-auto object-contain" />
+                <img src={logoDistribuidor} alt="Distribuidor" className="h-9 sm:h-12 max-w-[110px] sm:max-w-[150px] min-w-0 object-contain" />
               </>
             )}
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider hidden sm:block mt-1">{esVendedor ? 'Vendedor' : 'Distribuidor'}</span>
           </Link>
           
-          <nav className="flex gap-4 text-sm items-center">
+          <button type="button" className="lg:hidden ml-auto p-2 rounded-md border border-slate-200 text-slate-600"
+            onClick={() => setMenuAbierto(o => !o)} aria-label="Menú" aria-expanded={menuAbierto}>
+            {menuAbierto ? '✕' : '☰'}
+          </button>
+          <nav className={`${menuAbierto ? 'flex' : 'hidden'} lg:flex flex-col lg:flex-row items-start lg:items-center lg:flex-wrap lg:justify-end gap-3 lg:gap-x-4 lg:gap-y-1 text-sm w-full lg:w-auto lg:flex-1 pb-3 lg:pb-0`}
+            onClick={() => setMenuAbierto(false)}>
             <Link href="/cliente/home" className="hover:text-brand">Inicio</Link>
             <Link href="/distribuidor" className="hover:text-brand">Mis Clientes</Link>
             {!esVendedor && <Link href="/distribuidor/equipo" className="hover:text-brand">Mi Equipo</Link>}
