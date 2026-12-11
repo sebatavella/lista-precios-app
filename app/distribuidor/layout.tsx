@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import Image from 'next/image';
+import BotonComentarios from '@/app/components/BotonComentarios';
 
 export default function DistribuidorLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -72,6 +73,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
         </div>
       </header>
       <main className="max-w-7xl mx-auto p-4">{children}</main>
+      <BotonComentarios />
     </div>
   );
 }

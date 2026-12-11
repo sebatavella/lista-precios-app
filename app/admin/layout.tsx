@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import Image from 'next/image';
+import BotonComentarios from '@/app/components/BotonComentarios';
 
 const links: [string, string][] = [
   ['Inicio', '/admin'],
@@ -19,6 +20,7 @@ const links: [string, string][] = [
   ['Pedidos', '/admin/pedidos'],
   ['Cotizaciones', '/admin/cotizaciones'],
   ['Solicitudes', '/admin/solicitudes'],
+  ['Comentarios', '/admin/comentarios'],
   ['Codificador', '/admin/codificador'],
   ['Versiones', '/admin/versiones'],
   ['Novedades', '/admin/novedades'],
@@ -42,6 +44,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [loading, setLoading] = useState(true);
   const [pendientes, setPendientes] = useState(0);
   const [solicPend, setSolicPend] = useState(0);
+  const [comentNuevos, setComentNuevos] = useState(0);
   const [userName, setUserName] = useState('');
 
   useEffect(() => {
@@ -61,6 +64,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       if (profile.rol === 'admin') {
         const r = await fetch('/api/solicitudes-configurador/pendientes').then(x => x.ok ? x.json() : null).catch(() => null);
         setSolicPend(r?.pendientes ?? 0);
+      }
+      if (profile.rol === 'admin' || profile.rol === 'supervisor') {
+        const c = await fetch('/api/comentarios').then(x => x.ok ? x.json() : null).catch(() => null);
+        setComentNuevos(c?.nuevos ?? 0);
       }
       setLoading(false);
     };
@@ -99,6 +106,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               {label === 'Solicitudes' && solicPend > 0 && (
                 <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{solicPend}</span>
               )}
+              {label === 'Comentarios' && comentNuevos > 0 && (
+                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{comentNuevos}</span>
+              )}
               {label === 'Pedidos' && pendientes > 0 && (
                 <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{pendientes}</span>
               )}
@@ -123,6 +133,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </aside>
       <main className="flex-1 p-6">{children}</main>
+      <BotonComentarios />
     </div>
   );
 }

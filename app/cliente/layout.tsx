@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { CarritoProvider } from '@/lib/carrito';
 import Link from 'next/link';
 import Image from 'next/image';
+import BotonComentarios from '@/app/components/BotonComentarios';
 import { ShoppingCart, LayoutDashboard, LogOut } from 'lucide-react';
 
 export default function ClienteLayout({ children }: { children: React.ReactNode }) {
@@ -110,6 +111,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
         </header>
         
         <main className="flex-1 max-w-7xl w-full mx-auto p-4">{children}</main>
+        <BotonComentarios />
 
         <footer className="border-t border-slate-200 bg-white mt-8">
           <div className="max-w-7xl mx-auto px-4 py-4 text-xs text-slate-500 flex flex-col md:flex-row justify-between gap-2">
