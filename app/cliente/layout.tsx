@@ -84,6 +84,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
               onClick={() => setMenuAbierto(false)}>
               <Link href="/cliente/home" className="hover:text-brand">Inicio</Link>
               <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
+              <Link href="/cliente/aplicaciones" className="hover:text-brand">Aplicaciones</Link>
               <Link href="/cliente/herramientas" className="hover:text-brand">Herramientas</Link>
               <Link href="/cliente/configuradores" className="hover:text-brand">Configuradores</Link>
               <Link href="/cliente/catalogos" className="hover:text-brand">Catálogos</Link>

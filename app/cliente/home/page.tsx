@@ -57,11 +57,17 @@ export default async function ClienteHomePage() {
       </div>
 
       {/* Accesos Directos */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <Link href="/cliente/lista" className="card hover:shadow-lg transition-all group border-t-4 border-brand">
           <div className="text-4xl mb-3">📖</div>
           <h2 className="font-semibold text-lg text-slate-800 group-hover:text-brand">Lista de Precios</h2>
           <p className="text-sm text-slate-500 mt-1">Ver productos y precios actualizados.</p>
+        </Link>
+
+        <Link href="/cliente/aplicaciones" className="card hover:shadow-lg transition-all group border-t-4 border-purple-500">
+          <div className="text-4xl mb-3">🚜</div>
+          <h2 className="font-semibold text-lg text-slate-800 group-hover:text-brand">Buscar por aplicación</h2>
+          <p className="text-sm text-slate-500 mt-1">Por marca y modelo del equipo.</p>
         </Link>
 
         <Link href="/cliente/herramientas" className="card hover:shadow-lg transition-all group border-t-4 border-blue-500">

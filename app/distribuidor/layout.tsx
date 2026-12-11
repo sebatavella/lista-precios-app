@@ -69,6 +69,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
             <Link href="/distribuidor/cotizaciones" className="hover:text-brand">Cotizaciones</Link>
             {!esVendedor && <Link href="/distribuidor/configuracion" className="hover:text-brand">Mi Marca</Link>}
             <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
+            <Link href="/cliente/aplicaciones" className="hover:text-brand">Aplicaciones</Link>
             <Link href="/perfil" className="hover:text-brand">Mi Perfil</Link>
             <Link href="/cliente/carrito" className="btn-primary px-3 py-1.5 text-sm">Carrito</Link>
             <div className="text-xs text-slate-500 border-l border-slate-200 pl-4 ml-2">
