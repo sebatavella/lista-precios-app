@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import BotonVolver from '../components/BotonVolver';
+import { registrarBusqueda } from '@/lib/busquedaLog';
 import { formatMoney, etiquetaPrecioLista } from '@/lib/utils';
 import AgregarCarritoBoton from '../components/AgregarCarritoBoton';
 import ConsultarWhatsAppBoton from '../components/ConsultarWhatsAppBoton';
@@ -48,6 +49,10 @@ export default async function AplicacionesPage({
 
   // Productos de esas filas (por código)
   const supabase = await createClient();
+  if (modoBusqueda) {
+    const { data: { user } } = await supabase.auth.getUser();
+    await registrarBusqueda(user?.id, q, 'aplicaciones', filas.length);
+  }
   const skus = Array.from(new Set(filas.map(f => f.sku)));
   const { data: prods } = skus.length
     ? await supabase.from('productos').select('*').eq('activo', true).in('sku', skus)

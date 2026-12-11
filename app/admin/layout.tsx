@@ -22,6 +22,7 @@ const links: [string, string][] = [
   ['Cotizaciones', '/admin/cotizaciones'],
   ['Solicitudes', '/admin/solicitudes'],
   ['Comentarios', '/admin/comentarios'],
+  ['Uso', '/admin/uso'],
   ['Codificador', '/admin/codificador'],
   ['Versiones', '/admin/versiones'],
   ['Novedades', '/admin/novedades'],

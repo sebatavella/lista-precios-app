@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import GrillaProductos from '../../components/GrillaProductos';
 import Link from 'next/link';
 import BotonVolver from '../../components/BotonVolver';
+import { registrarBusqueda } from '@/lib/busquedaLog';
 
 export default async function BuscarPage({
   searchParams
@@ -19,21 +20,28 @@ export default async function BuscarPage({
 
   if (!q) return <p className="text-center py-10 text-slate-500">Ingresá un término de búsqueda.</p>;
 
-  let query = supabase
-    .from('productos')
-    .select('*', { count: 'exact' })
-    .eq('activo', true)
-    .or(`sku.ilike.%${qSeguro}%,nombre.ilike.%${qSeguro}%,tipo.ilike.%${qSeguro}%`)
-    .order('nombre')
-    .order('sku')
+  // Búsqueda por palabras (cualquier orden, sin acentos). Si la función de la base todavía no existe,
+  // se usa la búsqueda simple de antes.
+  let { data: productos, count, error: errBusq } = await supabase
+    .rpc('buscar_productos', { q: qSeguro, p_moneda: moneda || null }, { count: 'exact' })
     .range(desde, desde + POR_PAGINA - 1);
-
-  if (moneda) {
-    query = query.eq('moneda', moneda);
+  if (errBusq) {
+    let query = supabase
+      .from('productos')
+      .select('*', { count: 'exact' })
+      .eq('activo', true)
+      .or(`sku.ilike.%${qSeguro}%,nombre.ilike.%${qSeguro}%,tipo.ilike.%${qSeguro}%`)
+      .order('nombre')
+      .order('sku')
+      .range(desde, desde + POR_PAGINA - 1);
+    if (moneda) query = query.eq('moneda', moneda);
+    const r = await query; productos = r.data; count = r.count;
   }
-
-  const { data: productos, count } = await query;
   const total = count ?? productos?.length ?? 0;
+  if (pagina === 1 && !moneda) {
+    const { data: { user } } = await supabase.auth.getUser();
+    await registrarBusqueda(user?.id, q, 'lista', total);
+  }
   const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const hrefPagina = (n: number) =>
     `/cliente/lista/buscar?q=${qUrl}${moneda ? `&moneda=${moneda}` : ''}${n > 1 ? `&pagina=${n}` : ''}`;
@@ -74,6 +82,12 @@ export default async function BuscarPage({
       </div>
 
       <GrillaProductos productos={productos ?? []} />
+
+      {total === 0 && (
+        <p className="text-center text-sm text-slate-500">
+          ¿No encontrás lo que buscás? Probá con el <Link href="/cliente/aplicaciones" className="text-brand underline">buscador por aplicación</Link> (marca y modelo del equipo) o escribinos por el botón "Comentarios".
+        </p>
+      )}
 
       {totalPaginas > 1 && (
         <div className="flex justify-center items-center gap-3 text-sm pt-2">

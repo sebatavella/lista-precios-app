@@ -2,6 +2,7 @@ import { formatMoney, etiquetaPrecioLista } from '@/lib/utils';
 import AgregarCarritoBoton from './AgregarCarritoBoton';
 import ConsultarWhatsAppBoton from './ConsultarWhatsAppBoton';
 import Image from 'next/image';
+import FavoritoBoton from './FavoritoBoton';
 import Link from 'next/link';
 
 type Props = {
@@ -30,6 +31,7 @@ export default function GrillaProductos({ productos }: Props) {
               ) : (
                 <Image src="/logo-hydrom.png" alt="Hydrom" width={160} height={60} className="object-contain w-2/5 h-auto opacity-40" />
               )}
+              <FavoritoBoton productoId={p.id} />
               {p.imagen_url && p.imagen_generica && (
                 <span className="absolute bottom-1 left-1 right-1 text-center text-[10px] leading-tight text-slate-500 bg-white/80 rounded px-1 py-0.5">
                   Imagen ilustrativa genérica
