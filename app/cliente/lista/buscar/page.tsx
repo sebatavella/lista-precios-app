@@ -5,7 +5,7 @@ import BotonVolver from '../../components/BotonVolver';
 
 export default async function BuscarPage({
   searchParams
-}: { searchParams: Promise<{ q?: string; moneda?: string }> }) {
+}: { searchParams: Promise<{ q?: string; moneda?: string; pagina?: string }> }) {
   const supabase = await createClient();
   const sp = await searchParams;
   const q = sp.q?.trim() ?? '';
@@ -13,22 +13,30 @@ export default async function BuscarPage({
   const qSeguro = q.replace(/[,()%*\\]/g, ' ').trim();
   const qUrl = encodeURIComponent(q);
   const moneda = sp.moneda || '';
+  const POR_PAGINA = 60;
+  const pagina = Math.max(1, parseInt(sp.pagina ?? '1', 10) || 1);
+  const desde = (pagina - 1) * POR_PAGINA;
 
   if (!q) return <p className="text-center py-10 text-slate-500">Ingresá un término de búsqueda.</p>;
 
   let query = supabase
     .from('productos')
-    .select('*')
+    .select('*', { count: 'exact' })
     .eq('activo', true)
     .or(`sku.ilike.%${qSeguro}%,nombre.ilike.%${qSeguro}%,tipo.ilike.%${qSeguro}%`)
     .order('nombre')
-    .limit(100);
+    .order('sku')
+    .range(desde, desde + POR_PAGINA - 1);
 
   if (moneda) {
     query = query.eq('moneda', moneda);
   }
 
-  const { data: productos } = await query;
+  const { data: productos, count } = await query;
+  const total = count ?? productos?.length ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  const hrefPagina = (n: number) =>
+    `/cliente/lista/buscar?q=${qUrl}${moneda ? `&moneda=${moneda}` : ''}${n > 1 ? `&pagina=${n}` : ''}`;
 
   return (
     <div className="space-y-4">
@@ -38,7 +46,8 @@ export default async function BuscarPage({
           Resultados para "{q}"
         </h1>
         <p className="text-sm text-slate-500">
-          {productos?.length ?? 0} productos encontrados.
+          {total} producto{total === 1 ? '' : 's'} encontrado{total === 1 ? '' : 's'}.
+          {totalPaginas > 1 && <> Mostrando {desde + 1}–{desde + (productos?.length ?? 0)}.</>}
         </p>
       </div>
 
@@ -65,6 +74,18 @@ export default async function BuscarPage({
       </div>
 
       <GrillaProductos productos={productos ?? []} />
+
+      {totalPaginas > 1 && (
+        <div className="flex justify-center items-center gap-3 text-sm pt-2">
+          {pagina > 1
+            ? <Link href={hrefPagina(pagina - 1)} className="px-3 py-1.5 rounded-md bg-white border border-slate-200 hover:bg-slate-50">← Anterior</Link>
+            : <span className="px-3 py-1.5 text-slate-300">← Anterior</span>}
+          <span className="text-slate-500">Página {pagina} de {totalPaginas}</span>
+          {pagina < totalPaginas
+            ? <Link href={hrefPagina(pagina + 1)} className="px-3 py-1.5 rounded-md bg-white border border-slate-200 hover:bg-slate-50">Siguiente →</Link>
+            : <span className="px-3 py-1.5 text-slate-300">Siguiente →</span>}
+        </div>
+      )}
     </div>
   );
 }
