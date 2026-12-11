@@ -87,6 +87,68 @@ function DescuentosBase({ cliente, editable, onGuardar }: { cliente: any; editab
   );
 }
 
+// --- REASIGNAR CLIENTES EN BLOQUE (de un vendedor a otro) ---
+// Solo clientes directos de Hydrom (los de distribuidores se gestionan desde su distribuidor).
+function ReasignarEnBloque({ clientes, vendedores, onListo }: { clientes: Cliente[]; vendedores: Vendedor[]; onListo: () => void }) {
+  const [desde, setDesde] = useState('');
+  const [hacia, setHacia] = useState('');
+  const [trabajando, setTrabajando] = useState(false);
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+
+  const directos = clientes.filter((c: any) => !c.distribuidor_id);
+  const afectados = desde ? directos.filter((c: any) => desde === 'ninguno' ? !c.vendedor_id : c.vendedor_id === desde) : [];
+  const nombreDe = (id: string) => id === 'ninguno' ? 'sin vendedor' : vendedores.find(v => v.id === id)?.nombre ?? '';
+  const destinoTxt = hacia === 'ninguno' ? 'sin vendedor' : nombreDe(hacia);
+  const listo = !!desde && !!hacia && desde !== hacia && afectados.length > 0;
+
+  async function reasignar() {
+    if (!listo) return;
+    if (!confirm(`Vas a pasar ${afectados.length} cliente${afectados.length === 1 ? '' : 's'} de ${nombreDe(desde)} a ${destinoTxt}. ¿Confirmás?`)) return;
+    setTrabajando(true); setMsg(null);
+    const res = await fetch('/api/clientes/reasignar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ desde, hacia: hacia === 'ninguno' ? null : hacia })
+    });
+    const json = await res.json().catch(() => ({}));
+    setTrabajando(false);
+    if (!res.ok) return setMsg({ tipo: 'error', texto: json.error ?? 'No se pudo reasignar' });
+    setMsg({ tipo: 'ok', texto: `Listo: ${json.actualizados} cliente${json.actualizados === 1 ? '' : 's'} pasaron a ${destinoTxt}.` });
+    setDesde(''); setHacia('');
+    onListo();
+  }
+
+  return (
+    <div className="card mt-4">
+      <h2 className="font-semibold mb-1">Reasignar clientes en bloque</h2>
+      <p className="text-xs text-slate-500 mb-3">Pasa todos los clientes directos de un vendedor a otro (por ejemplo, por una licencia o una baja).</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className="text-xs font-medium text-slate-500">De</label>
+          <select className="input" value={desde} onChange={e => setDesde(e.target.value)}>
+            <option value="">— Elegí —</option>
+            <option value="ninguno">Sin vendedor</option>
+            {vendedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-500">A</label>
+          <select className="input" value={hacia} onChange={e => setHacia(e.target.value)}>
+            <option value="">— Elegí —</option>
+            <option value="ninguno">Sin vendedor</option>
+            {vendedores.filter(v => v.id !== desde).map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
+        </div>
+        <button type="button" className="btn-primary" disabled={!listo || trabajando} onClick={reasignar}>
+          {trabajando ? 'Reasignando…' : listo ? `Reasignar ${afectados.length} cliente${afectados.length === 1 ? '' : 's'}` : 'Reasignar'}
+        </button>
+      </div>
+      {desde && afectados.length === 0 && <p className="text-xs text-slate-500 mt-2">Ese vendedor no tiene clientes directos asignados.</p>}
+      {msg && <p className={`text-sm mt-2 ${msg.tipo === 'ok' ? 'text-green-700' : 'text-red-600'}`}>{msg.texto}</p>}
+    </div>
+  );
+}
+
 export default function ClientesManager({
   clientesIniciales, vendedores, distribuidores, esAdmin
 }: { clientesIniciales: Cliente[]; vendedores: Vendedor[]; distribuidores: { id: string, nombre: string }[]; esAdmin: boolean }) {
@@ -236,6 +298,8 @@ export default function ClientesManager({
           Revisá sus datos y tildá "Activo" para habilitarlos.
         </p>
       )}
+
+      <ReasignarEnBloque clientes={clientes} vendedores={vendedores} onListo={refrescar} />
 
       <div className="card overflow-x-auto mt-4">
         <table className="w-full text-sm">
