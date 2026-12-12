@@ -15,6 +15,7 @@ const links: [string, string][] = [
   ['Categorías', '/admin/categorias'],
   ['Fotos de categorías', '/admin/categorias/fotos'],
   ['Logos de marcas', '/admin/aplicaciones/logos'],
+  ['Tomas de fuerza', '/admin/tomas-de-fuerza'],
   ['Reglas', '/admin/reglas'],
   ['Clientes', '/admin/clientes'],
   ['Vendedores', '/admin/vendedores'],
