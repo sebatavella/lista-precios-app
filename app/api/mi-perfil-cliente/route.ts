@@ -18,10 +18,12 @@ export async function GET() {
   // De quién es la marca que se muestra:
   // distribuidor -> la suya; cliente -> la de su distribuidor; vendedor -> la del distribuidor para el que trabaja
   let marcaId: string | null = null;
+  let adminEmpresa = false;
   if (prof?.rol === 'distribuidor') marcaId = user.id;
   else if (prof?.rol === 'vendedor') {
-    const { data: v } = await admin.from('vendedores').select('distribuidor_id').eq('perfil_id', user.id).maybeSingle();
+    const { data: v } = await admin.from('vendedores').select('distribuidor_id, admin_empresa, activo').eq('perfil_id', user.id).maybeSingle();
     marcaId = v?.distribuidor_id ?? null;
+    adminEmpresa = !!v && v.activo !== false && v.admin_empresa === true && !!v.distribuidor_id;
   } else marcaId = cliente.distribuidor_id ?? null;
 
   let logoUrl: string | null = null;
@@ -37,6 +39,7 @@ export async function GET() {
 
   return NextResponse.json({
     esAdminCliente: cliente.es_admin_cliente,
+    adminEmpresa,
     logoUrl,
     colorPrimario,
     version

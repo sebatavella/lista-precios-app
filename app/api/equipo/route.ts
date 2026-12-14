@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
-import { getActor, esAdmin as esAdminRol } from '@/lib/authz';
+import { getActor, esAdmin as esAdminRol, alcanceVendedor } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { enviarAcceso } from '@/lib/acceso';
 
@@ -14,11 +14,14 @@ export async function POST(req: Request) {
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
   // Los vendedores de Hydrom los gestiona solo el admin (el supervisor no)
   const esAdmin = esAdminRol(actor);
-  if (!esAdmin && (actor.rol !== 'distribuidor' || !actor.activo))
+  // Administrador adicional de un distribuidor: un vendedor del distribuidor con permiso de administrar el equipo
+  const alcance = !esAdmin && actor.rol === 'vendedor' ? await alcanceVendedor(actor) : null;
+  const coAdmin = alcance?.adminEmpresa ? alcance : null;
+  if (!esAdmin && !coAdmin && (actor.rol !== 'distribuidor' || !actor.activo))
     return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
   // null = vendedores de Hydrom
-  const miId: string | null = esAdmin ? null : actor.user.id;
+  const miId: string | null = esAdmin ? null : coAdmin ? coAdmin.distribuidorId : actor.user.id;
   const body = await req.json();
   const admin = createAdminClient();
 
@@ -27,6 +30,8 @@ export async function POST(req: Request) {
     if (typeof id !== 'string') return null;
     const q = admin.from('vendedores').select('*').eq('id', id);
     const { data } = await (miId === null ? q.is('distribuidor_id', null) : q.eq('distribuidor_id', miId)).maybeSingle();
+    // El administrador adicional no puede tocar al otro administrador ni a sí mismo
+    if (data && coAdmin && (data.admin_empresa === true || data.id === coAdmin.fichaId)) return null;
     return data;
   }
 
@@ -57,6 +62,26 @@ export async function POST(req: Request) {
 
   try {
     switch (body.accion) {
+      case 'listar': {
+        const q = admin.from('vendedores').select('*').order('nombre');
+        const { data, error } = await (miId === null ? q.is('distribuidor_id', null) : q.eq('distribuidor_id', miId));
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        const vendedores = (data ?? []).map(v => ({ ...v, protegido: !!coAdmin && (v.admin_empresa === true || v.id === coAdmin.fichaId) }));
+        return NextResponse.json({ vendedores, puedeDesignarAdmin: !coAdmin });
+      }
+
+      // Designar o quitar al administrador adicional (solo el titular, o Hydrom)
+      case 'admin_empresa': {
+        if (coAdmin) return NextResponse.json({ error: 'Solo el titular puede designar administradores.' }, { status: 403 });
+        const f = await fichaPropia(body.vendedor_id);
+        if (!f) return NextResponse.json({ error: 'Vendedor no encontrado' }, { status: 404 });
+        const quiere = body.admin_empresa === true;
+        if (quiere && !f.perfil_id) return NextResponse.json({ error: 'Primero dale usuario de acceso.' }, { status: 400 });
+        if (quiere && miId === null) return NextResponse.json({ error: 'Los administradores adicionales son de las empresas distribuidoras.' }, { status: 400 });
+        await admin.from('vendedores').update({ admin_empresa: quiere, ...(quiere ? { ve_todos_clientes: true } : {}) }).eq('id', f.id);
+        return NextResponse.json({ ok: true });
+      }
+
       case 'crear': {
         const nombre = String(body.nombre ?? '').trim();
         const email = String(body.email ?? '').trim().toLowerCase() || null;

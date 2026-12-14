@@ -92,7 +92,7 @@ async function duenoDe(pedidoId: string): Promise<Dueno | null> {
 // Equipo de un distribuidor: vendedores con usuario propio
 // ---------------------------------------------------------------------
 // distribuidorId = null: vendedor de Hydrom (sus clientes son los clientes directos)
-export type AlcanceVendedor = { fichaId: string; distribuidorId: string | null; veTodos: boolean; fichasIds: string[] };
+export type AlcanceVendedor = { fichaId: string; distribuidorId: string | null; veTodos: boolean; fichasIds: string[]; adminEmpresa: boolean };
 
 // Si el actor es un vendedor activo de un distribuidor, devuelve a qué distribuidor
 // pertenece y si puede ver todos sus clientes o solo los que tiene asignados.
@@ -101,13 +101,13 @@ export async function alcanceVendedor(actor: Actor): Promise<AlcanceVendedor | n
   const admin = createAdminClient();
   const { data: v } = await admin
     .from('vendedores')
-    .select('id, distribuidor_id, ve_todos_clientes, activo')
+    .select('id, distribuidor_id, ve_todos_clientes, activo, admin_empresa')
     .eq('perfil_id', actor.user.id)
     .maybeSingle();
   if (!v || !v.activo) return null;
   // Además de sus clientes, ve los de los vendedores a los que está cubriendo por licencia
   const cubiertas = await fichasCubiertas(admin, v.id);
-  return { fichaId: v.id, distribuidorId: v.distribuidor_id ?? null, veTodos: v.ve_todos_clientes === true, fichasIds: [v.id, ...cubiertas] };
+  return { fichaId: v.id, distribuidorId: v.distribuidor_id ?? null, veTodos: v.ve_todos_clientes === true || v.admin_empresa === true, fichasIds: [v.id, ...cubiertas], adminEmpresa: v.admin_empresa === true && !!v.distribuidor_id };
 }
 
 // ¿Este cliente le corresponde gestionar al distribuidor / vendedor?

@@ -1,30 +1,28 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
 
 type Vendedor = {
   id: string; nombre: string; email: string | null; telefono_whatsapp: string;
   activo: boolean; perfil_id: string | null; ve_todos_clientes: boolean;
+  admin_empresa?: boolean; protegido?: boolean;
 };
 
 export default function EquipoDistribuidor() {
   const router = useRouter();
-  const supabase = createClient();
   const [vendedores, setVendedores] = useState<Vendedor[]>([]);
   const [form, setForm] = useState({ nombre: '', email: '', telefono: '', con_acceso: true, ve_todos_clientes: false });
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [puedeDesignarAdmin, setPuedeDesignarAdmin] = useState(false);
 
   async function cargar() {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const { data: prof } = await supabase.from('profiles').select('rol').eq('id', user.id).single();
-    if (prof?.rol !== 'distribuidor') { router.replace('/distribuidor'); return; }
-    const { data } = await supabase.from('vendedores').select('*')
-      .eq('distribuidor_id', user.id).order('nombre');
-    setVendedores((data as Vendedor[]) ?? []);
+    const res = await fetch('/api/equipo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'listar' }) });
+    if (!res.ok) { router.replace('/distribuidor'); return; }
+    const j = await res.json();
+    setVendedores((j.vendedores as Vendedor[]) ?? []);
+    setPuedeDesignarAdmin(j.puedeDesignarAdmin === true);
   }
   useEffect(() => { cargar(); }, []);
 
@@ -63,6 +61,12 @@ export default function EquipoDistribuidor() {
   async function cambiarAlcance(v: Vendedor, todos: boolean) {
     const j = await llamar({ accion: 'permisos', vendedor_id: v.id, ve_todos_clientes: todos });
     if (j) await cargar();
+  }
+
+  async function cambiarAdmin(v: Vendedor, quiere: boolean) {
+    if (quiere && !confirm(`¿Designar a ${v.nombre} como administrador?\nVa a poder ver todos los clientes y gestionar el equipo de ventas (alta, baja y permisos de los vendedores). No va a poder cambiar tu marca ni los datos del titular.`)) return;
+    const j = await llamar({ accion: 'admin_empresa', vendedor_id: v.id, admin_empresa: quiere });
+    if (j) { setOk(quiere ? `${v.nombre} ahora es administrador. Tiene que volver a ingresar para ver el menú Mi Equipo.` : `${v.nombre} dejó de ser administrador.`); await cargar(); }
   }
 
   async function cargarEmail(v: Vendedor) {
@@ -139,7 +143,7 @@ export default function EquipoDistribuidor() {
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-slate-500">
-            <tr><th className="py-2">Nombre</th><th>Email</th><th>Celular</th><th>Usuario</th><th>Ve</th><th>Activo</th><th></th></tr>
+            <tr><th className="py-2">Nombre</th><th>Email</th><th>Celular</th><th>Usuario</th><th>Ve</th>{puedeDesignarAdmin && <th>Administrador</th>}<th>Activo</th><th></th></tr>
           </thead>
           <tbody>
             {vendedores.map(v => (
@@ -155,7 +159,7 @@ export default function EquipoDistribuidor() {
                       : <button onClick={() => cargarEmail(v)} className="text-xs text-slate-500 underline">Cargar email</button>}
                 </td>
                 <td>
-                  {v.perfil_id ? (
+                  {v.protegido ? <span className="text-xs text-slate-400">{v.admin_empresa ? 'Administrador' : '—'}</span> : v.perfil_id ? (
                     <select className="input py-1 text-xs w-auto" value={v.ve_todos_clientes ? 'todos' : 'asignados'}
                             onChange={e => cambiarAlcance(v, e.target.value === 'todos')}>
                       <option value="asignados">Sus clientes</option>
@@ -163,18 +167,24 @@ export default function EquipoDistribuidor() {
                     </select>
                   ) : '—'}
                 </td>
+                {puedeDesignarAdmin && (
+                  <td>
+                    {v.perfil_id
+                      ? <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={v.admin_empresa === true} onChange={e => cambiarAdmin(v, e.target.checked)} /> Sí</label>
+                      : <span className="text-xs text-slate-300" title="Primero dale usuario de acceso">—</span>}
+                  </td>)}
                 <td>
-                  <button onClick={() => toggleActivo(v)} className={v.activo ? 'text-green-600 underline' : 'text-red-500 underline'}>
+                  {v.protegido ? <span className="text-xs text-slate-400">—</span> : <button onClick={() => toggleActivo(v)} className={v.activo ? 'text-green-600 underline' : 'text-red-500 underline'}>
                     {v.activo ? 'Sí' : 'No'}
-                  </button>
+                  </button>}
                 </td>
                 <td className="text-right">
-                  <button onClick={() => borrar(v)} className="text-xs text-red-600 underline">{v.perfil_id ? 'Dar de baja' : 'Borrar'}</button>
+                  {!v.protegido && <button onClick={() => borrar(v)} className="text-xs text-red-600 underline">{v.perfil_id ? 'Dar de baja' : 'Borrar'}</button>}
                 </td>
               </tr>
             ))}
             {vendedores.length === 0 && (
-              <tr><td colSpan={7} className="py-6 text-center text-slate-400">Todavía no cargaste vendedores.</td></tr>
+              <tr><td colSpan={8} className="py-6 text-center text-slate-400">Todavía no cargaste vendedores.</td></tr>
             )}
           </tbody>
         </table>

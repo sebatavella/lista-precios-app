@@ -14,6 +14,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
   const [logoDistribuidor, setLogoDistribuidor] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
   const [esVendedor, setEsVendedor] = useState(false);
+  const [adminEmpresa, setAdminEmpresa] = useState(false);
   const [colorMarca, setColorMarca] = useState<string | null>(null);
 
   useEffect(() => {
@@ -27,6 +28,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
         if (profile?.nombre) setUserName(profile.nombre);
         
         fetch('/api/mi-perfil-cliente').then(r => r.ok ? r.json() : null).then(d => {
+          if (d?.adminEmpresa) setAdminEmpresa(true);
           if (d?.logoUrl) setLogoDistribuidor(d.logoUrl);
           if (d?.colorPrimario) setColorMarca(d.colorPrimario);
           setLoading(false);
@@ -54,7 +56,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
                 <img src={logoDistribuidor} alt="Distribuidor" className="h-9 sm:h-12 max-w-[110px] sm:max-w-[150px] min-w-0 object-contain" />
               </>
             )}
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider hidden sm:block mt-1">{esVendedor ? 'Vendedor' : 'Distribuidor'}</span>
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider hidden sm:block mt-1">{esVendedor ? (adminEmpresa ? 'Administrador' : 'Vendedor') : 'Distribuidor'}</span>
           </Link>
           
           <button type="button" className="lg:hidden ml-auto p-2 rounded-md border border-slate-200 text-slate-600"
@@ -65,7 +67,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
             onClick={() => setMenuAbierto(false)}>
             <Link href="/cliente/home" className="hover:text-brand">Inicio</Link>
             <Link href="/distribuidor" className="hover:text-brand">Mis Clientes</Link>
-            {!esVendedor && <Link href="/distribuidor/equipo" className="hover:text-brand">Mi Equipo</Link>}
+            {(!esVendedor || adminEmpresa) && <Link href="/distribuidor/equipo" className="hover:text-brand">Mi Equipo</Link>}
             <Link href="/distribuidor/cotizaciones" className="hover:text-brand">Cotizaciones</Link>
             {!esVendedor && <Link href="/distribuidor/configuracion" className="hover:text-brand">Mi Marca</Link>}
             <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
