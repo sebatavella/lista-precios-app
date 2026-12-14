@@ -71,8 +71,24 @@ export async function POST(req: Request) {
   if (!cliente) return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
 
   // Si el vendedor está de licencia, el aviso va al celular de su suplente
+  // Sin vendedor asignado: si el cliente es de un distribuidor, el aviso va al WhatsApp del distribuidor;
+  // si no, al principal de Hydrom. (Un empleado de una empresa cliente hereda el distribuidor de su empresa.)
+  let telefonoDistribuidor: string | null = null;
+  if (!cliente.vendedor_id) {
+    let distId: string | null = cliente.distribuidor_id ?? null;
+    if (!distId && cliente.empresa_id && cliente.empresa_id !== cliente.id) {
+      const { data: emp } = await admin.from('clientes').select('distribuidor_id').eq('id', cliente.empresa_id).maybeSingle();
+      distId = emp?.distribuidor_id ?? null;
+    }
+    if (distId) {
+      const { data: d } = await admin.from('clientes').select('telefono').eq('id', distId).maybeSingle();
+      const num = String(d?.telefono ?? '').replace(/\D/g, '');
+      telefonoDistribuidor = num.length >= 10 ? num : null;
+    }
+  }
   const telefonoVendedor = (await telefonoVendedorEfectivo(admin, cliente.vendedor_id))
     ?? cliente.vendedores?.telefono_whatsapp
+    ?? telefonoDistribuidor
     ?? (await admin.from('config').select('value').eq('key', 'whatsapp_default').single()).data?.value?.replace(/"/g, '')
     ?? '';
 
