@@ -234,3 +234,11 @@ export async function requireDistribuidorDelPedido(pedidoId: string) {
   if (!ok) throw new Error('Documento no encontrado');
   return actor;
 }
+
+// A qué distribuidor "representa" el actor al gestionar clientes y equipo:
+// el propio distribuidor, o el distribuidor de un vendedor designado administrador adicional.
+export async function distribuidorEfectivoId(actor: Actor): Promise<string | null> {
+  if (actor.rol === 'distribuidor' && actor.activo) return actor.user.id;
+  const alc = await alcanceVendedor(actor);
+  return alc?.adminEmpresa ? alc.distribuidorId : null;
+}

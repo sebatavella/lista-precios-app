@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getActor, esStaff } from '@/lib/authz';
+import { getActor, esStaff, distribuidorEfectivoId } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 // Asigna (o quita) el vendedor de un cliente.
@@ -19,10 +19,10 @@ export async function POST(req: Request) {
     .from('clientes').select('id, distribuidor_id').eq('id', cliente_id).single();
   if (!cliente) return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
 
-  const miId = actor.user.id;
+  const miId = (await distribuidorEfectivoId(actor)) ?? '';
 
   if (!esStaff(actor)) {
-    if (actor.rol !== 'distribuidor' || cliente.distribuidor_id !== miId)
+    if (!miId || cliente.distribuidor_id !== miId)
       return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
     if (vendedorId) {

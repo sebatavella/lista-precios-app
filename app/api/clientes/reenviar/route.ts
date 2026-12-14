@@ -1,3 +1,4 @@
+import { getActor, distribuidorEfectivoId } from '@/lib/authz';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -28,7 +29,9 @@ export async function POST(req: Request) {
   if (!cli) return NextResponse.json({ error: 'Usuario inexistente' }, { status: 404 });
 
   const esStaff = !!yo && ['admin', 'supervisor'].includes(yo.rol);
-  const esSuDistribuidor = yo?.rol === 'distribuidor' && cli.distribuidor_id === user.id;
+  const actorX = await getActor();
+  const distId = actorX ? await distribuidorEfectivoId(actorX) : null;
+  const esSuDistribuidor = (yo?.rol === 'distribuidor' && cli.distribuidor_id === user.id) || (!!distId && cli.distribuidor_id === distId);
   if (!esStaff && !esSuDistribuidor) {
     return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
   }

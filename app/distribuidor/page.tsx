@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import Link from 'next/link';
 import SelectorVendedor from './SelectorVendedor';
-import { getActor, clientesGestionados } from '@/lib/authz';
+import { getActor, clientesGestionados, distribuidorEfectivoId } from '@/lib/authz';
 
 export default async function DistribuidorPage() {
   const supabase = await createClient();
@@ -12,7 +12,9 @@ export default async function DistribuidorPage() {
   if (!user) return <div className="p-4">No autenticado</div>;
 
   const actor = await getActor();
-  const esVendedor = actor?.rol === 'vendedor';
+  const distId = actor ? await distribuidorEfectivoId(actor) : null;
+  // Un vendedor designado administrador adicional también invita clientes y les asigna vendedor
+  const esVendedor = actor?.rol === 'vendedor' && !distId;
 
   // Clientes de la red (distribuidor) o los que le corresponden al vendedor
   const ids = actor ? (await clientesGestionados(actor)) ?? [] : [];
@@ -25,7 +27,7 @@ export default async function DistribuidorPage() {
   const { data: vendedores } = await admin
     .from('vendedores')
     .select('id, nombre')
-    .eq('distribuidor_id', user.id)
+    .eq('distribuidor_id', distId ?? user.id)
     .eq('activo', true)
     .order('nombre');
 

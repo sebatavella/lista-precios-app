@@ -1,3 +1,4 @@
+import { getActor, distribuidorEfectivoId } from '@/lib/authz';
 import { NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
 import { createClient } from '@/lib/supabase/server';
@@ -14,10 +15,14 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });
 
   const { data: prof } = await admin.from('profiles').select('rol').eq('id', user.id).single();
-  const { data: clienteActual } = await admin.from('clientes').select('empresa_id, es_admin_cliente, descuento_pct, descuento2_pct, descuento3_pct, descuento_total_pct, vendedor_id').eq('id', user.id).single();
+  const actorX = await getActor();
+  const coAdminDist = actorX && prof?.rol === 'vendedor' ? await distribuidorEfectivoId(actorX) : null;
+  const actuaComoDist: string | null = prof?.rol === 'distribuidor' ? user.id : coAdminDist;
+  const { data: clienteActual } = await admin.from('clientes').select('empresa_id, es_admin_cliente, descuento_pct, descuento2_pct, descuento3_pct, descuento_total_pct, vendedor_id').eq('id', actuaComoDist ?? user.id).single();
 
   const puedeInvitar = 
     (prof && ['admin', 'supervisor', 'distribuidor'].includes(prof.rol)) ||
+    !!coAdminDist ||
     (clienteActual && clienteActual.es_admin_cliente === true);
 
   if (!puedeInvitar) return NextResponse.json({ error: 'Sin permiso para invitar' }, { status: 403 });
@@ -40,7 +45,7 @@ export async function POST(req: Request) {
   if (!esStaff) {
     // Solo admin/supervisor pueden crear distribuidores
     data.rol = 'cliente';
-    if (prof?.rol === 'distribuidor') {
+    if (actuaComoDist) {
       // Un distribuidor no puede dar un descuento mayor al suyo
       const tope = Number(clienteActual?.descuento_total_pct ?? clienteActual?.descuento_pct ?? 0);
       if (data.descuento_pct > tope) {
@@ -62,12 +67,12 @@ export async function POST(req: Request) {
   let empresaId = null;
   let esAdminCliente = false;
 
-  if (prof?.rol === 'distribuidor') {
-    distribuidorId = user.id;
+  if (actuaComoDist) {
+    distribuidorId = actuaComoDist;
     if (data.vendedor_id) {
       // Solo puede asignar vendedores propios
       const { data: v } = await admin.from('vendedores').select('id')
-        .eq('id', data.vendedor_id).eq('distribuidor_id', user.id).maybeSingle();
+        .eq('id', data.vendedor_id).eq('distribuidor_id', actuaComoDist).maybeSingle();
       if (!v) return NextResponse.json({ error: 'Ese vendedor no es tuyo' }, { status: 403 });
     } else {
       // Sin elección: hereda el vendedor asignado a este distribuidor (si tiene)

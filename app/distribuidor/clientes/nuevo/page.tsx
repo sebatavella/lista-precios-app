@@ -1,21 +1,18 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 
 export default function NuevoClienteDistribuidor() {
   const router = useRouter();
-  const supabase = createClient();
   const [vendedores, setVendedores] = useState<{ id: string; nombre: string }[]>([]);
   const [form, setForm] = useState({ email: '', nombre: '', descuento_pct: 0, vendedor_id: '' });
 
   useEffect(() => {
     (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase.from('vendedores').select('id, nombre')
-        .eq('distribuidor_id', user.id).eq('activo', true).order('nombre');
-      setVendedores(data ?? []);
+      const r = await fetch('/api/equipo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'listar' }) });
+      if (!r.ok) return;
+      const j = await r.json();
+      setVendedores((j.vendedores ?? []).filter((v: any) => v.activo).map((v: any) => ({ id: v.id, nombre: v.nombre })));
     })();
   }, []);
   const [loading, setLoading] = useState(false);
