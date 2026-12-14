@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import Link from 'next/link';
 import SelectorVendedor from './SelectorVendedor';
+import DescuentoEditable from './DescuentoEditable';
 import { getActor, clientesGestionados, distribuidorEfectivoId } from '@/lib/authz';
 
 export default async function DistribuidorPage() {
@@ -57,7 +58,11 @@ export default async function DistribuidorPage() {
               <tr key={c.id} className="border-t border-slate-100">
                 <td className="py-2 font-mono text-xs">{c.email}</td>
                 <td>{c.profiles?.nombre || '—'}</td>
-                <td>{Number(c.descuento_total_pct ?? c.descuento_pct)}%</td>
+                <td>
+                  {esVendedor || Number(c.descuento2_pct ?? 0) > 0 || Number(c.descuento3_pct ?? 0) > 0
+                    ? <span title={esVendedor ? '' : 'Descuento combinado definido por Hydrom'}>{Number(Number(c.descuento_total_pct ?? c.descuento_pct).toFixed(2))}%</span>
+                    : <DescuentoEditable clienteId={c.id} descuento={Number(c.descuento_pct ?? 0)} />}
+                </td>
                 <td>{esVendedor ? '—' : <SelectorVendedor clienteId={c.id} vendedorId={c.vendedor_id} vendedores={vendedores ?? []} />}</td>
                 <td>
                   {c.activo ? <span className="text-green-600">Sí</span> : <span className="text-red-600">No</span>}
