@@ -2,7 +2,8 @@ import { telefonoVendedorEfectivo } from '@/lib/suplencias';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getActor, puedeActuarSobreCliente, alcanceVendedor } from '@/lib/authz';
+import { getActor, puedeActuarSobreCliente, alcanceVendedor, esStaff } from '@/lib/authz';
+import { enviarMail, esc, APP_URL } from '@/lib/mail';
 import { linkWhatsApp } from '@/lib/whatsapp';
 import type { ResultadoCalculo } from '@/lib/types';
 
@@ -20,36 +21,64 @@ export async function POST(req: Request) {
 
   const esCotizacion = tipo_documento === 'cotizacion';
 
+  // Vendedores de Hydrom (y staff): pueden cargar pedidos a nombre de un cliente o de un eventual.
+  // Esos pedidos quedan "confirmados por el vendedor" y se derivan al backoffice para cargarlos en el sistema.
+  const alcActor = await alcanceVendedor(actor);
+  const hydromActor = esStaff(actor) || (!!alcActor && alcActor.distribuidorId === null);
+
   // Cliente eventual (sin usuario): solo cotizaciones, solo distribuidor o su equipo,
   // con nombre y descuento escritos a mano (sin superar el descuento del distribuidor).
-  let ev: { nombre: string; contacto: string | null; pct: number; distribuidorId: string; fichaId: string | null } | null = null;
+  let ev: { nombre: string; contacto: string | null; pct: number; distribuidorId: string | null; fichaId: string | null } | null = null;
   if (eventual) {
-    if (!esCotizacion)
+    if (!esCotizacion && !hydromActor)
       return NextResponse.json({ error: 'Los clientes eventuales solo admiten cotizaciones' }, { status: 400 });
 
     let distribuidorId: string | null = null;
     let fichaId: string | null = null;
+    let esHydrom = false;
     if (actor.rol === 'distribuidor' && actor.activo) {
       distribuidorId = user.id;
-    } else {
-      const alc = await alcanceVendedor(actor);
-      if (alc) { distribuidorId = alc.distribuidorId; fichaId = alc.fichaId; }
+    } else if (alcActor) {
+      distribuidorId = alcActor.distribuidorId;
+      fichaId = alcActor.fichaId;
+      esHydrom = distribuidorId === null;
+    } else if (esStaff(actor)) {
+      esHydrom = true;
     }
-    if (!distribuidorId) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
+    if (!distribuidorId && !esHydrom) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
     const nombre = String(eventual.nombre ?? '').trim().slice(0, 120);
     if (!nombre) return NextResponse.json({ error: 'Falta el nombre del cliente' }, { status: 400 });
     const contacto = String(eventual.contacto ?? '').trim().slice(0, 160) || null;
-    const pct = Number(eventual.descuento_pct ?? 0);
-    if (!Number.isFinite(pct) || pct < 0 || pct > 100)
-      return NextResponse.json({ error: 'Descuento inválido' }, { status: 400 });
+    // Eventual de Hydrom: sin descuento base (solo los descuentos por cantidad de la lista)
+    let pct = 0;
+    if (!esHydrom) {
+      pct = Number(eventual.descuento_pct ?? 0);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100)
+        return NextResponse.json({ error: 'Descuento inválido' }, { status: 400 });
 
-    const { data: dist } = await admin.from('clientes').select('descuento_pct, descuento_total_pct').eq('id', distribuidorId).single();
-    const tope = Number(dist?.descuento_total_pct ?? dist?.descuento_pct ?? 0);
-    if (pct > tope)
-      return NextResponse.json({ error: `El descuento no puede superar el del distribuidor (${tope}%)` }, { status: 400 });
+      const { data: dist } = await admin.from('clientes').select('descuento_pct, descuento_total_pct').eq('id', distribuidorId!).single();
+      const tope = Number(dist?.descuento_total_pct ?? dist?.descuento_pct ?? 0);
+      if (pct > tope)
+        return NextResponse.json({ error: `El descuento no puede superar el del distribuidor (${tope}%)` }, { status: 400 });
+    }
 
     ev = { nombre, contacto, pct, distribuidorId, fichaId };
+  }
+
+  // ¿Pedido cargado por un vendedor de Hydrom a nombre de otro? -> pasa por el backoffice
+  const terceroHydrom = !esCotizacion && hydromActor && (!!ev || (!!cliente_id && cliente_id !== user.id));
+  let backofficeId: string | null = null;
+  let backofficeNombre: string | null = null;
+  let vendedorNombre = '';
+  if (terceroHydrom && alcActor) {
+    const { data: fv } = await admin.from('vendedores').select('nombre, backoffice_id').eq('id', alcActor.fichaId).maybeSingle();
+    vendedorNombre = fv?.nombre ?? '';
+    backofficeId = fv?.backoffice_id ?? null;
+    if (backofficeId) {
+      const { data: bo } = await admin.from('vendedores').select('nombre').eq('perfil_id', backofficeId).maybeSingle();
+      backofficeNombre = bo?.nombre ?? null;
+    }
   }
 
   // Si viene un cliente_id (vendedor/distribuidor cotizando), usamos ese cliente.
@@ -110,7 +139,7 @@ export async function POST(req: Request) {
     if (p) porMoneda[p.moneda as 'ARS' | 'USD'].push(it);
   }
 
-  const pedidosCreados: Array<{ id: string; numero: number; link: string; moneda: string }> = [];
+  const pedidosCreados: Array<{ id: string; numero: number; link: string; moneda: string; derivado?: boolean }> = [];
 
   // 4. Calcular fecha de vencimiento para cotizaciones (15 días)
   const fechaVencimiento = esCotizacion 
@@ -144,7 +173,9 @@ export async function POST(req: Request) {
       cliente_id: clienteFinalId,
       vendedor_id: ev ? ev.fichaId : cliente.vendedor_id,
       moneda: m,
-      estado: esCotizacion ? 'borrador' : 'pendiente',
+      estado: esCotizacion ? 'borrador' : terceroHydrom ? 'confirmado_vendedor' : 'pendiente',
+      derivado_a: terceroHydrom ? backofficeId : null,
+      confirmado_vendedor_at: terceroHydrom ? new Date().toISOString() : null,
       tipo_documento: esCotizacion ? 'cotizacion' : 'pedido',
       subtotal_neto_bruto: c.subtotal_neto_bruto,
       descuento_cliente_monto: c.descuento_cliente_monto,
@@ -201,6 +232,31 @@ export async function POST(req: Request) {
 
     if (esCotizacion) {
       pedidosCreados.push({ id: pedido.id, numero: pedido.numero, link: pdfUrl, moneda: m });
+    } else if (terceroHydrom) {
+      // Avisos por mail: al backoffice asignado y, si es un eventual con mail, al cliente
+      const { data: perfCli } = ev ? { data: null } : await admin.from('profiles').select('nombre').eq('id', clienteFinalId).maybeSingle();
+      const nombreCliente: string = ev ? ev.nombre : (perfCli?.nombre || cliente.email);
+      const filas = c.items.map(i => `<tr><td>${esc(i.sku)}</td><td>${esc(i.nombre)}</td><td style="text-align:right">${esc(i.cantidad)}</td></tr>`).join('');
+      const tabla = `<table cellpadding="4" style="border-collapse:collapse"><tr><th align="left">Código</th><th align="left">Producto</th><th>Cant.</th></tr>${filas}</table>`;
+      const pdfLink = pdfUrl ? `<p><a href="${pdfUrl}">Ver / descargar PDF</a></p>` : '';
+      try {
+        if (backofficeId) {
+          const { data: bo } = await admin.from('clientes').select('email').eq('id', backofficeId).maybeSingle();
+          if (bo?.email) await enviarMail({
+            to: bo.email,
+            subject: `Pedido #${pedido.numero} para cargar - ${nombreCliente}`,
+            html: `<p>${esc(vendedorNombre || 'Un vendedor')} confirmó el pedido #${pedido.numero} (${m}) de <b>${esc(nombreCliente)}</b>. Está pendiente de carga en el sistema.</p>${tabla}${pdfLink}<p><a href="${APP_URL}/distribuidor/cargar">Ir a Pedidos a cargar</a></p>`,
+          });
+        }
+        if (ev?.contacto && /^\S+@\S+\.\S+$/.test(ev.contacto)) {
+          await enviarMail({
+            to: ev.contacto,
+            subject: `Recibimos tu pedido #${pedido.numero} - Hydrom`,
+            html: `<p>Hola ${esc(ev.nombre)}, recibimos tu pedido #${pedido.numero} (${m}) en Hydrom Oleodinámica S.R.L.</p>${tabla}${pdfLink}<p>Total: ${esc(c.total)} ${m} (IVA incluido). Pedido sujeto a confirmación de stock.</p>`,
+          });
+        }
+      } catch (e) { console.error('Error enviando avisos del pedido', pedido.id, e); }
+      pedidosCreados.push({ id: pedido.id, numero: pedido.numero, link: '', moneda: m, derivado: true });
     } else {
       const mensaje = `Hola, te envío el detalle del Pedido #${pedido.numero} (${m}).\n\nPodés descargar el PDF acá: ${pdfUrl}\n\n_Pedido sujeto a confirmación de stock._`;
       const link = linkWhatsApp(telefonoVendedor, mensaje);
@@ -208,5 +264,5 @@ export async function POST(req: Request) {
     }
   }
 
-  return NextResponse.json({ pedidos: pedidosCreados });
+  return NextResponse.json({ pedidos: pedidosCreados, backoffice: backofficeNombre, sinBackoffice: terceroHydrom && !backofficeId });
 }

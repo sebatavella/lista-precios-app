@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getActor, clientesGestionados } from '@/lib/authz';
+import { getActor, clientesGestionados, alcanceVendedor, esStaff } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 // Clientes a los que el usuario puede cotizar: todos (admin/supervisor),
@@ -8,8 +8,12 @@ export async function GET() {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
 
+  // Los vendedores de Hydrom (y el staff) pueden cargar pedidos a nombre de un cliente o de un eventual
+  const alc = await alcanceVendedor(actor);
+  const puedeCargarPedidos = esStaff(actor) || (!!alc && alc.distribuidorId === null);
+
   const ids = await clientesGestionados(actor);
-  if (ids !== null && ids.length === 0) return NextResponse.json({ clientes: [] });
+  if (ids !== null && ids.length === 0) return NextResponse.json({ clientes: [], puedeCargarPedidos });
 
   const admin = createAdminClient();
   let q = admin.from('clientes')
@@ -25,5 +29,5 @@ export async function GET() {
     descuento_pct: c.descuento_total_pct ?? c.descuento_pct,
     profiles: { nombre: (Array.isArray(c.profiles) ? c.profiles[0] : c.profiles)?.nombre ?? null },
   }));
-  return NextResponse.json({ clientes });
+  return NextResponse.json({ clientes, puedeCargarPedidos });
 }

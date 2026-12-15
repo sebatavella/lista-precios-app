@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/utils';
 import { notFound } from 'next/navigation';
 import { actualizarEstadoPedido } from './actions';
+import MarcarCargado from '@/app/distribuidor/cargar/MarcarCargado';
 import AvisosDescuento from '@/app/components/AvisosDescuento';
 import { avisosDePedido } from '@/lib/avisos-descuento';
 
@@ -58,6 +59,7 @@ export default async function AdminPedidoDetallePage({ params }: { params: Promi
           <p className="text-slate-500">{new Date(pedido.created_at).toLocaleString('es-AR')}</p>
         </div>
         <div className="flex gap-2">
+          {pedido.estado === 'confirmado_vendedor' && <MarcarCargado pedidoId={pedido.id} />}
           {pedido.estado === 'pendiente' && (
             <>
               <form action={async () => {
@@ -81,6 +83,7 @@ export default async function AdminPedidoDetallePage({ params }: { params: Promi
         <div className="card">
           <h3 className="font-semibold mb-2">Cliente</h3>
           <div className="text-sm text-slate-600 space-y-1">
+            {pedido.es_eventual && <p><b>{pedido.cliente_eventual_nombre}</b> (cliente eventual{pedido.cliente_eventual_contacto ? ` · ${pedido.cliente_eventual_contacto}` : ''})</p>}
             <p>{(Array.isArray(cliente?.profiles) ? cliente?.profiles[0]?.nombre : (cliente?.profiles as any)?.nombre) || '—'}</p>
             <p>{cliente?.email || '—'}</p>
             <p>{cliente?.telefono || 'Sin teléfono'}</p>
@@ -91,7 +94,8 @@ export default async function AdminPedidoDetallePage({ params }: { params: Promi
           <div className="text-sm text-slate-600 space-y-1">
             <p>Vendedor: <b>{vendedorNombre}</b></p>
             <p>Moneda: <b>{moneda}</b></p>
-            <p>Estado: <b className="uppercase">{pedido.estado}</b></p>
+            <p>Estado: <b className="uppercase">{pedido.estado === 'confirmado_vendedor' ? 'a cargar' : pedido.estado}</b></p>
+            {pedido.numero_sistema && <p>N° en el sistema: <b>{pedido.numero_sistema}</b></p>}
           </div>
         </div>
       </div>

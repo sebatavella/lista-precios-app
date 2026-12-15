@@ -6,6 +6,7 @@ type Vendedor = {
   id: string; nombre: string; email: string | null; telefono_whatsapp: string;
   activo: boolean; perfil_id: string | null; ve_todos_clientes: boolean;
   suplente_id?: string | null; suplente_desde?: string | null; suplente_hasta?: string | null;
+  backoffice_id?: string | null;
 };
 
 const hoyAR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
@@ -83,6 +84,13 @@ export default function VendedoresManager({ vendedoresIniciales, soloLectura = f
     const j = await llamar({ accion: 'permisos', vendedor_id: v.id, ve_todos_clientes: todos });
     if (j) await cargar();
   }
+
+  async function cambiarBackoffice(v: Vendedor, perfilId: string) {
+    const j = await llamar({ accion: 'backoffice', vendedor_id: v.id, backoffice_perfil_id: perfilId || null });
+    if (j) await cargar();
+  }
+  // Candidatos a backoffice: vendedores de Hydrom con usuario que ven todos los clientes
+  const candidatosBackoffice = vendedores.filter(x => x.perfil_id && x.ve_todos_clientes && x.activo);
 
   async function cargarEmail(v: Vendedor) {
     const email = prompt(`Email de ${v.nombre}:`);
@@ -189,7 +197,7 @@ export default function VendedoresManager({ vendedoresIniciales, soloLectura = f
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-slate-500">
-            <tr><th className="py-2">Nombre</th><th>Email</th><th>Celular</th><th>Usuario</th><th>Ve</th><th>Activo</th>{puedeSuplencia && <th>Licencia</th>}<th></th></tr>
+            <tr><th className="py-2">Nombre</th><th>Email</th><th>Celular</th><th>Usuario</th><th>Ve</th><th>Backoffice</th><th>Activo</th>{puedeSuplencia && <th>Licencia</th>}<th></th></tr>
           </thead>
           <tbody>
             {vendedores.map(v => (
@@ -213,6 +221,17 @@ export default function VendedoresManager({ vendedoresIniciales, soloLectura = f
                       <option value="todos">Todos</option>
                     </select>
                   ) : '—'}
+                </td>
+                <td className="text-xs">
+                  {!v.perfil_id ? '—' : soloLectura
+                    ? (candidatosBackoffice.find(x => x.perfil_id === v.backoffice_id)?.nombre ?? '—')
+                    : (
+                      <select className="input py-1 text-xs w-auto" value={v.backoffice_id ?? ''}
+                              onChange={e => cambiarBackoffice(v, e.target.value)}>
+                        <option value="">Sin asignar</option>
+                        {candidatosBackoffice.filter(x => x.id !== v.id).map(x => <option key={x.id} value={x.perfil_id!}>{x.nombre}</option>)}
+                      </select>
+                    )}
                 </td>
                 <td>
                   {soloLectura
@@ -240,7 +259,7 @@ export default function VendedoresManager({ vendedoresIniciales, soloLectura = f
               </tr>
             ))}
             {vendedores.length === 0 && (
-              <tr><td colSpan={8} className="py-6 text-center text-slate-400">Todavía no cargaste vendedores.</td></tr>
+              <tr><td colSpan={9} className="py-6 text-center text-slate-400">Todavía no cargaste vendedores.</td></tr>
             )}
           </tbody>
         </table>

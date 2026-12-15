@@ -15,6 +15,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
   const [userName, setUserName] = useState('');
   const [esVendedor, setEsVendedor] = useState(false);
   const [adminEmpresa, setAdminEmpresa] = useState(false);
+  const [esBackoffice, setEsBackoffice] = useState(false);
   const [colorMarca, setColorMarca] = useState<string | null>(null);
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
         
         fetch('/api/mi-perfil-cliente').then(r => r.ok ? r.json() : null).then(d => {
           if (d?.adminEmpresa) setAdminEmpresa(true);
+          if (d?.esBackoffice) setEsBackoffice(true);
           if (d?.logoUrl) setLogoDistribuidor(d.logoUrl);
           if (d?.colorPrimario) setColorMarca(d.colorPrimario);
           setLoading(false);
@@ -69,6 +71,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
             <Link href="/distribuidor" className="hover:text-brand">Mis Clientes</Link>
             {(!esVendedor || adminEmpresa) && <Link href="/distribuidor/equipo" className="hover:text-brand">Mi Equipo</Link>}
             <Link href="/distribuidor/cotizaciones" className="hover:text-brand">Cotizaciones</Link>
+            {esBackoffice && <Link href="/distribuidor/cargar" className="hover:text-brand">Pedidos a cargar</Link>}
             {!esVendedor && <Link href="/distribuidor/configuracion" className="hover:text-brand">Mi Marca</Link>}
             <Link href="/cliente/lista" className="hover:text-brand">Lista de Precios</Link>
             <Link href="/cliente/aplicaciones" className="hover:text-brand">Aplicaciones</Link>

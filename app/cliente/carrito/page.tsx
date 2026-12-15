@@ -54,6 +54,9 @@ export default function CarritoPage() {
   const [modo, setModo] = useState<'existente' | 'eventual'>('existente');
   const [eventual, setEventual] = useState({ nombre: '', contacto: '', descuento_pct: 0 });
   const [perfil, setPerfil] = useState<any>(null);
+  // Vendedores de Hydrom: pueden cargar el pedido a nombre de un cliente o de un eventual (va al backoffice)
+  const [puedeCargar, setPuedeCargar] = useState(false);
+  const [accionModal, setAccionModal] = useState<'cotizacion' | 'pedido'>('cotizacion');
 
   const itemsArs = items.filter(i => i.moneda === 'ARS');
   const itemsUsd = items.filter(i => i.moneda === 'USD');
@@ -73,6 +76,7 @@ export default function CarritoPage() {
           if (r.ok) {
             const j = await r.json();
             setClientes(j.clientes ?? []);
+            setPuedeCargar(j.puedeCargarPedidos === true);
           }
         }
       }
@@ -142,11 +146,18 @@ export default function CarritoPage() {
     }
   }
 
+  function abrirModalPedido() {
+    setAccionModal('pedido');
+    setModo(clientes.length === 0 ? 'eventual' : 'existente');
+    setModalCotizar(true);
+  }
+
   async function generarCotizacion() {
     if (items.length === 0) return;
     setCotizando(true);
+    const esPedido = accionModal === 'pedido';
     
-    const payload: any = { items, tipo_documento: 'cotizacion' };
+    const payload: any = { items, tipo_documento: esPedido ? 'pedido' : 'cotizacion' };
     if (modo === 'eventual') {
       payload.eventual = {
         nombre: eventual.nombre,
@@ -159,7 +170,7 @@ export default function CarritoPage() {
 
     // La pestaña del PDF se abre ahora, en el momento del clic: si se abriera después de
     // esperar al servidor, el navegador la bloquearía como ventana emergente.
-    const pestana = window.open('', '_blank');
+    const pestana = esPedido ? null : window.open('', '_blank');
     const esEquipo = perfil?.rol === 'distribuidor' || perfil?.rol === 'vendedor';
 
     try {
@@ -172,13 +183,22 @@ export default function CarritoPage() {
       
       if (!res.ok) { 
         pestana?.close();
-        alert('Error al generar la cotización: ' + json.error); 
+        alert((esPedido ? 'Error al cargar el pedido: ' : 'Error al generar la cotización: ') + json.error); 
         setCotizando(false); 
         return; 
       }
       
       limpiar();
       setModalCotizar(false);
+
+      if (esPedido) {
+        const numeros = (json.pedidos ?? []).map((p: any) => '#' + p.numero).join(', ');
+        alert(`Pedido ${numeros} confirmado. ` + (json.backoffice
+          ? `Se derivó a ${json.backoffice} para cargarlo en el sistema.`
+          : 'Todavía no tenés un backoffice asignado: avisale a administración para que lo cargue.'));
+        router.push('/distribuidor/cotizaciones');
+        return;
+      }
 
       const primera = json.pedidos?.[0];
       if (primera?.link) {
@@ -315,7 +335,12 @@ export default function CarritoPage() {
           </p>
         </div>
         <div className="flex gap-3 w-full md:w-auto">
-          <button onClick={abrirModalCotizar} disabled={cotizando || loading} className="btn-ghost bg-white text-slate-900 hover:bg-slate-100 flex-1 md:flex-none py-3 px-6">
+          {puedeCargar && (
+            <button onClick={abrirModalPedido} disabled={cotizando || loading} className="btn-ghost bg-white text-slate-900 hover:bg-slate-100 flex-1 md:flex-none py-3 px-6">
+              Cargar pedido a un cliente
+            </button>
+          )}
+          <button onClick={() => { setAccionModal('cotizacion'); abrirModalCotizar(); }} disabled={cotizando || loading} className="btn-ghost bg-white text-slate-900 hover:bg-slate-100 flex-1 md:flex-none py-3 px-6">
             {cotizando ? 'Generando...' : 'Cotizar'}
           </button>
           <button onClick={confirmarPedido} disabled={loading || cotizando} className="btn-primary flex-1 md:flex-none py-3 px-8 text-base">
@@ -328,7 +353,7 @@ export default function CarritoPage() {
       {modalCotizar && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg p-6 w-full max-w-md space-y-4 shadow-xl">
-            <h2 className="text-lg font-semibold">¿Para quién cotizás?</h2>
+            <h2 className="text-lg font-semibold">{accionModal === 'pedido' ? '¿Para quién es el pedido?' : '¿Para quién cotizás?'}</h2>
 
             <div className="flex gap-2 text-sm">
               <button type="button" onClick={() => setModo('existente')}
@@ -371,12 +396,13 @@ export default function CarritoPage() {
                   <input className="input" placeholder="Teléfono o email" value={eventual.contacto}
                          onChange={e => setEventual({ ...eventual, contacto: e.target.value })} />
                 </div>
-                <div>
+                {!puedeCargar && <div>
                   <label className="text-sm font-medium">Descuento (%)</label>
                   <input className="input" type="number" min="0" max="100" step="0.5" value={eventual.descuento_pct}
                          onChange={e => setEventual({ ...eventual, descuento_pct: Number(e.target.value) })} />
                   <p className="text-xs text-slate-500 mt-1">No puede superar el descuento del distribuidor.</p>
-                </div>
+                </div>}
+                {puedeCargar && accionModal === 'pedido' && <p className="text-xs text-slate-500">Si es un mail, le enviamos la confirmación del pedido.</p>}
               </div>
             )}
 
@@ -397,13 +423,13 @@ export default function CarritoPage() {
             )}
 
             <div className="flex justify-end gap-2 pt-4">
-              <button onClick={() => setModalCotizar(false)} className="btn-ghost">Cancelar</button>
+              <button onClick={() => { setModalCotizar(false); setAccionModal('cotizacion'); }} className="btn-ghost">Cancelar</button>
               <button 
                 onClick={generarCotizacion} 
                 disabled={(modo === 'existente' ? !clienteSeleccionado : !eventual.nombre.trim()) || cotizando} 
                 className="btn-primary"
               >
-                {cotizando ? 'Generando...' : 'Generar Cotización'}
+                {cotizando ? 'Generando...' : accionModal === 'pedido' ? 'Confirmar pedido' : 'Generar Cotización'}
               </button>
             </div>
           </div>

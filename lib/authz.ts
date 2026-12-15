@@ -164,7 +164,11 @@ async function eventualDe(pedidoId: string): Promise<EventualInfo | null> {
 }
 
 function eventualEnAlcance(actor: Actor, alc: AlcanceVendedor | null, e: EventualInfo | null) {
-  if (!e || !e.es_eventual || !e.eventual_distribuidor_id) return false;
+  if (!e || !e.es_eventual) return false;
+  if (!e.eventual_distribuidor_id) {
+    // Eventual de Hydrom: lo ve quien lo creó y los vendedores de Hydrom que ven todos los clientes
+    return !!alc && alc.distribuidorId === null && (alc.veTodos || e.creado_por === actor.user.id);
+  }
   if (actor.rol === 'distribuidor') return e.eventual_distribuidor_id === actor.user.id;
   if (alc) return e.eventual_distribuidor_id === alc.distribuidorId && (alc.veTodos || e.creado_por === actor.user.id);
   return false;
@@ -183,9 +187,22 @@ export async function filtroDocumentosGestionados(actor: Actor, idsClientes: str
       partes.push(alc.veTodos
         ? `eventual_distribuidor_id.eq.${alc.distribuidorId}`
         : `and(es_eventual.eq.true,creado_por.eq.${actor.user.id})`);
+    } else if (alc) {
+      // Vendedor de Hydrom: eventuales de Hydrom (todos si ve todos los clientes, si no solo los suyos)
+      partes.push(alc.veTodos
+        ? `and(es_eventual.eq.true,eventual_distribuidor_id.is.null)`
+        : `and(es_eventual.eq.true,eventual_distribuidor_id.is.null,creado_por.eq.${actor.user.id})`);
     }
   }
   return partes.length ? partes.join(',') : null;
+}
+
+// Quien carga en el sistema los pedidos que confirman los vendedores: admin/supervisor
+// o un vendedor de Hydrom con usuario que ve todos los clientes (el backoffice).
+export async function esCargadorDePedidos(actor: Actor) {
+  if (esStaff(actor)) return true;
+  const alc = await alcanceVendedor(actor);
+  return !!alc && alc.distribuidorId === null && alc.veTodos;
 }
 
 // Puede crear cotizaciones / pedidos a nombre de este cliente.

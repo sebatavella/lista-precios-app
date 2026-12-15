@@ -141,6 +141,24 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
+      case 'backoffice': {
+        // Solo el admin asigna el backoffice de los vendedores de Hydrom
+        if (miId !== null) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
+        const f = await fichaPropia(body.vendedor_id);
+        if (!f) return NextResponse.json({ error: 'Vendedor no encontrado' }, { status: 404 });
+        let perfil: string | null = null;
+        if (body.backoffice_perfil_id) {
+          const { data: b } = await admin.from('vendedores')
+            .select('perfil_id, activo, ve_todos_clientes, distribuidor_id')
+            .eq('perfil_id', String(body.backoffice_perfil_id)).maybeSingle();
+          if (!b || !b.activo || b.distribuidor_id !== null || b.ve_todos_clientes !== true)
+            return NextResponse.json({ error: 'El backoffice tiene que ser un vendedor de Hydrom con usuario que ve todos los clientes.' }, { status: 400 });
+          perfil = b.perfil_id;
+        }
+        await admin.from('vendedores').update({ backoffice_id: perfil }).eq('id', f.id);
+        return NextResponse.json({ ok: true });
+      }
+
       case 'permisos': {
         const f = await fichaPropia(body.vendedor_id);
         if (!f) return NextResponse.json({ error: 'Vendedor no encontrado' }, { status: 404 });

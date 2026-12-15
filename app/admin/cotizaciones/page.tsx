@@ -24,7 +24,7 @@ export default async function AdminCotizacionesPage() {
     .select('*, clientes(email, profiles(nombre)), vendedores(nombre)')
     .eq('tipo_documento', 'cotizacion')
     .in('cliente_id', idsDirectos)
-    .eq('es_eventual', false)
+    .or('es_eventual.eq.false,eventual_distribuidor_id.is.null')
     .order('created_at', { ascending: false });
 
   return (
@@ -57,7 +57,7 @@ export default async function AdminCotizacionesPage() {
                 <td className="text-xs text-slate-500">
                   {c.fecha_vencimiento ? new Date(c.fecha_vencimiento).toLocaleDateString('es-AR') : '—'}
                 </td>
-                <td>{c.clientes?.profiles?.nombre || c.clientes?.email}</td>
+                <td>{c.es_eventual ? <>{c.cliente_eventual_nombre} <span className="text-xs text-slate-400">(eventual)</span></> : (c.clientes?.profiles?.nombre || c.clientes?.email)}</td>
                 <td>{c.moneda}</td>
                 <td className="text-right font-medium">{formatMoney(c.total, c.moneda)}</td>
                 <td>

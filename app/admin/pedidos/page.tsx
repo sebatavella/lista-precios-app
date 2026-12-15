@@ -33,7 +33,7 @@ export default async function AdminPedidosPage({
     .select('*, clientes(email, profiles(nombre)), vendedores(nombre)')
     .eq('tipo_documento', 'pedido')
     .in('cliente_id', idsDirectos) // <-- FILTRO CLAVE
-    .eq('es_eventual', false)
+    .or('es_eventual.eq.false,eventual_distribuidor_id.is.null')
     .order('created_at', { ascending: false })
     .limit(100);
 
@@ -87,13 +87,13 @@ export default async function AdminPedidosPage({
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-semibold">Pedidos Directos (Hydrom)</h1>
         <div className="flex gap-2 text-sm">
-          {['pendiente', 'confirmado', 'rechazado', 'todos'].map(e => (
+          {['pendiente', 'confirmado_vendedor', 'cargado', 'confirmado', 'rechazado', 'todos'].map(e => (
             <Link 
               key={e} 
               href={`/admin/pedidos${qs({ estado: e, sin_atender: '' })}`}
               className={`px-3 py-1.5 rounded-md capitalize ${estadoFiltro === e ? 'bg-brand text-white' : 'bg-white border border-slate-200 hover:bg-slate-50'}`}
             >
-              {e}
+              {e === 'confirmado_vendedor' ? 'a cargar' : e}
             </Link>
           ))}
         </div>
@@ -159,17 +159,18 @@ export default async function AdminPedidosPage({
               <tr key={p.id} className="border-t border-slate-100 hover:bg-slate-50">
                 <td className="py-2 font-mono text-xs">#{p.numero}</td>
                 <td>{new Date(p.created_at).toLocaleDateString('es-AR')}</td>
-                <td>{p.clientes?.profiles?.nombre || p.clientes?.email}</td>
+                <td>{p.es_eventual ? <>{p.cliente_eventual_nombre} <span className="text-xs text-slate-400">(eventual)</span></> : (p.clientes?.profiles?.nombre || p.clientes?.email)}</td>
                 <td>{p.vendedores?.nombre || '—'}</td>
                 <td>{p.moneda}</td>
                 <td className="text-right font-medium">{formatMoney(p.total, p.moneda)}</td>
                 <td>
                   <span className={`text-xs font-medium uppercase ${
                     p.estado === 'pendiente' ? 'text-amber-600' :
-                    p.estado === 'confirmado' ? 'text-green-600' :
+                    p.estado === 'confirmado' || p.estado === 'cargado' ? 'text-green-600' :
+                    p.estado === 'confirmado_vendedor' ? 'text-blue-600' :
                     'text-red-600'
                   }`}>
-                    {p.estado}
+                    {p.estado === 'confirmado_vendedor' ? 'a cargar' : p.estado}
                   </span>
                 </td>
                 <td className={p.estado === 'pendiente' ? (p.created_at <= limiteAlerta ? 'text-red-600 font-medium' : 'text-slate-500') : 'text-slate-300'}>
