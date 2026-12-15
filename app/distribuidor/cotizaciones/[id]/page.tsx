@@ -6,6 +6,8 @@ import { formatMoney } from '@/lib/utils';
 import { generarPedidoDesdeCotizacion, marcarCumplido, confirmarCotizacionEventual } from '../actions';
 import BotonPdf from './BotonPdf';
 import GenerarParcial from './GenerarParcial';
+import EnviarAHydrom from './EnviarAHydrom';
+import { redirect } from 'next/navigation';
 import { pctDescuento, fmtPct } from '@/lib/descuento';
 import AvisosDescuento from '@/app/components/AvisosDescuento';
 import { avisosDePedido } from '@/lib/avisos-descuento';
@@ -106,13 +108,19 @@ export default async function CotizacionDetallePage({ params }: { params: Promis
         </div>
       )}
 
+      {!esCotizacion && actor.rol === 'distribuidor' && actor.activo && c.estado === 'pendiente' && !String(c.notas ?? '').includes('Enviado a Hydrom') && items.length > 0 && (
+        <EnviarAHydrom pedidoId={c.id} numero={c.numero}
+          clienteNombre={c.es_eventual ? (c.cliente_eventual_nombre || 'cliente eventual') : (perfil?.nombre || cli?.email || 'cliente')}
+          items={items.map(i => ({ producto_id: i.producto_id, cantidad: Number(i.cantidad) }))} />
+      )}
+
       {esCotizacion && c.estado === 'confirmada' && (
         <div className="space-y-3">
           {items.length > 1 ? (
             <GenerarParcial cotizacionId={c.id} moneda={c.moneda}
               items={items.map(i => ({ id: i.id, sku: i.sku_snapshot, nombre: i.nombre_snapshot, cantidad: i.cantidad, subtotal: i.subtotal_neto_linea }))} />
           ) : (
-            <form action={async () => { 'use server'; await generarPedidoDesdeCotizacion(c.id); }}>
+            <form action={async () => { 'use server'; const nid = await generarPedidoDesdeCotizacion(c.id); redirect(`/distribuidor/cotizaciones/${nid}`); }}>
               <button className="btn-primary">Generar Pedido</button>
             </form>
           )}

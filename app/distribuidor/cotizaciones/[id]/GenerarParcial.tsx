@@ -19,8 +19,8 @@ export default function GenerarParcial({ cotizacionId, items, moneda }: { cotiza
     if (sel.length === 0) return setError('Seleccioná al menos un ítem.');
     setLoading(true); setError(null);
     try {
-      await generarPedidoParcial(cotizacionId, sel);
-      router.refresh();
+      const nuevoId = await generarPedidoParcial(cotizacionId, sel);
+      router.push(`/distribuidor/cotizaciones/${nuevoId}`);
     } catch (e: any) {
       setError(e.message ?? 'No se pudo generar el pedido');
     }

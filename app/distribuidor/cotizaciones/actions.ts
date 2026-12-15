@@ -1,6 +1,6 @@
 'use server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { requireDistribuidorDelPedido } from '@/lib/authz';
+import { requireDistribuidorDelPedido, getActor } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 import { pctDescuento, totalesDeItems } from '@/lib/descuento';
 
@@ -62,6 +62,7 @@ export async function generarPedidoDesdeCotizacion(cotizacionId: string) {
 
   // 5. Refrescamos la vista
   revalidatePath('/distribuidor/cotizaciones');
+  return nuevoPedido.id as string;
 }
 
 export async function marcarCumplido(cotizacionId: string) {
@@ -157,4 +158,17 @@ export async function generarPedidoParcial(cotizacionId: string, itemIds: string
 
   revalidatePath('/distribuidor/cotizaciones');
   revalidatePath(`/distribuidor/cotizaciones/${cotizacionId}`);
+  return nuevo.id as string;
+}
+
+// Deja constancia en el pedido del cliente de que ya se envió a Hydrom (evita enviarlo dos veces)
+export async function marcarEnviadoAHydrom(pedidoId: string, numeroHydrom: number) {
+  await requireDistribuidorDelPedido(pedidoId);
+  const actor = await getActor();
+  if (!actor || actor.rol !== 'distribuidor') throw new Error('Sin permiso');
+  const admin = createAdminClient();
+  const { data: p } = await admin.from('pedidos').select('notas').eq('id', pedidoId).single();
+  const marca = `Enviado a Hydrom (pedido #${numeroHydrom})`;
+  await admin.from('pedidos').update({ notas: [p?.notas, marca].filter(Boolean).join(' · ') }).eq('id', pedidoId);
+  revalidatePath(`/distribuidor/cotizaciones/${pedidoId}`);
 }
