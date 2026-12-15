@@ -24,18 +24,31 @@ export default function CatalogosManager({ catalogosIniciales, categorias }: { c
     if (!file || !nombre) return;
     setLoading(true); setError(null);
 
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('nombre', nombre);
-    formData.append('descripcion', descripcion);
-    formData.append('categoria_id', categoriaId);
+    try {
+      // 1) pedir una URL firmada; 2) subir el PDF directo a Storage (sin pasar por el servidor); 3) registrar
+      const r1 = await fetch('/api/catalogos/upload', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'firmar', nombre })
+      });
+      const j1 = await r1.json().catch(() => ({}));
+      if (!r1.ok) { setLoading(false); return setError(j1.error ?? 'No se pudo preparar la subida'); }
 
-    const res = await fetch('/api/catalogos/upload', { method: 'POST', body: formData });
-    const json = await res.json();
-    setLoading(false);
+      const { error: upErr } = await supabase.storage.from('catalogos-tecnicos')
+        .uploadToSignedUrl(j1.path, j1.token, file, { contentType: 'application/pdf' });
+      if (upErr) { setLoading(false); return setError('No se pudo subir el PDF: ' + upErr.message); }
 
-    if (!res.ok) return setError(json.error);
-    
+      const r2 = await fetch('/api/catalogos/upload', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'registrar', path: j1.path, nombre, descripcion, categoria_id: categoriaId })
+      });
+      const j2 = await r2.json().catch(() => ({}));
+      setLoading(false);
+      if (!r2.ok) return setError(j2.error ?? 'No se pudo guardar el catálogo');
+    } catch (err: any) {
+      setLoading(false);
+      return setError('Falló la subida: ' + (err?.message ?? 'error de red'));
+    }
+
     setNombre(''); setDescripcion(''); setCategoriaId(''); setFile(null);
     await refrescar();
   }

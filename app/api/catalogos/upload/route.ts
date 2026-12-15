@@ -2,52 +2,48 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+// Subida de catálogos PDF en dos pasos para evitar el límite de ~4,5 MB de Vercel:
+// 1) accion 'firmar': devuelve una URL firmada y el navegador sube el PDF directo a Storage.
+// 2) accion 'registrar': guarda el catálogo en la base una vez subido el archivo.
 export async function POST(req: Request) {
   const supabase = await createClient();
   const admin = createAdminClient();
-  
+
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'No auth' }, { status: 401 });
 
-  // Verificar que sea admin
   const { data: prof } = await admin.from('profiles').select('rol').eq('id', user.id).single();
   if (!prof || !['admin', 'supervisor', 'ingenieria'].includes(prof.rol)) {
     return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
   }
 
-  const formData = await req.formData();
-  const file = formData.get('file') as File;
-  const nombre = formData.get('nombre') as string;
-  const descripcion = formData.get('descripcion') as string;
-  const categoria_id = formData.get('categoria_id') as string;
+  const body = await req.json().catch(() => ({}));
+  const nombre = String(body?.nombre ?? '').trim();
+  if (!nombre) return NextResponse.json({ error: 'Faltan datos' }, { status: 400 });
 
-  if (!file || !nombre) {
-    return NextResponse.json({ error: 'Faltan datos' }, { status: 400 });
+  if (body.accion === 'firmar') {
+    const slug = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'catalogo';
+    const path = `${Date.now()}-${slug}.pdf`;
+    const { data, error } = await admin.storage.from('catalogos-tecnicos').createSignedUploadUrl(path);
+    if (error || !data) return NextResponse.json({ error: error?.message ?? 'No se pudo preparar la subida' }, { status: 500 });
+    return NextResponse.json({ ok: true, path, token: data.token });
   }
 
-  // Generar nombre único para el archivo
-  const fileName = `${Date.now()}-${nombre.toLowerCase().replace(/\s+/g, '-')}.pdf`;
+  if (body.accion === 'registrar') {
+    const path = String(body.path ?? '');
+    if (!/^[0-9]+-[a-z0-9-]+\.pdf$/.test(path)) return NextResponse.json({ error: 'Archivo inválido' }, { status: 400 });
+    const { data: urlData } = admin.storage.from('catalogos-tecnicos').getPublicUrl(path);
+    const { error: dbError } = await admin.from('catalogos_tecnicos').insert({
+      nombre,
+      descripcion: body.descripcion ? String(body.descripcion) : null,
+      archivo_url: urlData.publicUrl,
+      categoria_id: body.categoria_id || null,
+      activo: true
+    });
+    if (dbError) return NextResponse.json({ error: dbError.message }, { status: 500 });
+    return NextResponse.json({ ok: true, url: urlData.publicUrl });
+  }
 
-  // Subir a Supabase Storage
-  const { data: uploadData, error: uploadError } = await admin.storage
-    .from('catalogos-tecnicos')
-    .upload(fileName, file, { contentType: 'application/pdf' });
-
-  if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 });
-
-  // Obtener URL pública
-  const { data: urlData } = admin.storage.from('catalogos-tecnicos').getPublicUrl(fileName);
-
-  // Guardar en la base de datos
-  const { error: dbError } = await admin.from('catalogos_tecnicos').insert({
-    nombre,
-    descripcion,
-    archivo_url: urlData.publicUrl,
-    categoria_id: categoria_id || null,
-    activo: true
-  });
-
-  if (dbError) return NextResponse.json({ error: dbError.message }, { status: 500 });
-
-  return NextResponse.json({ ok: true, url: urlData.publicUrl });
+  return NextResponse.json({ error: 'Acción inválida' }, { status: 400 });
 }
