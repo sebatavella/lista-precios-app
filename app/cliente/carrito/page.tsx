@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { TIPOS_EVENTUAL } from '@/lib/tiposEventual';
 import { useCarrito } from '@/lib/carrito';
 import { formatMoney } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
@@ -52,10 +53,14 @@ export default function CarritoPage() {
   const [modalCotizar, setModalCotizar] = useState(false);
   const [clienteSeleccionado, setClienteSeleccionado] = useState<string>('');
   const [modo, setModo] = useState<'existente' | 'eventual'>('existente');
-  const [eventual, setEventual] = useState({ nombre: '', contacto: '', descuento_pct: 0 });
+  const [eventual, setEventual] = useState({ nombre: '', contacto: '', descuento_pct: 0, tipo: 'final' });
   const [perfil, setPerfil] = useState<any>(null);
   // Vendedores de Hydrom: pueden cargar el pedido a nombre de un cliente o de un eventual (va al backoffice)
   const [puedeCargar, setPuedeCargar] = useState(false);
+  const esStaffUi = perfil?.rol === 'admin' || perfil?.rol === 'supervisor';
+  useEffect(() => {
+    if (puedeCargar) setEventual(e => ({ ...e, tipo: 'final', descuento_pct: 5 }));
+  }, [puedeCargar]);
   const [accionModal, setAccionModal] = useState<'cotizacion' | 'pedido'>('cotizacion');
 
   const itemsArs = items.filter(i => i.moneda === 'ARS');
@@ -71,7 +76,7 @@ export default function CarritoPage() {
         const { data: p } = await supabase.from('profiles').select('rol').eq('id', user.id).single();
         setPerfil(p);
         
-        if (p?.rol === 'vendedor' || p?.rol === 'distribuidor') {
+        if (p?.rol === 'vendedor' || p?.rol === 'distribuidor' || p?.rol === 'admin' || p?.rol === 'supervisor') {
           const r = await fetch('/api/mis-clientes');
           if (r.ok) {
             const j = await r.json();
@@ -92,7 +97,7 @@ export default function CarritoPage() {
   const [sugerencias, setSugerencias] = useState<Record<string, any[]>>({});
   const destino: Record<string, any> | 'ninguno' = !modalCotizar ? {}
     : modo === 'existente' ? (clienteSeleccionado ? { cliente_id: clienteSeleccionado } : 'ninguno')
-    : { eventual_pct: Number(eventual.descuento_pct) || 0 };
+    : { eventual_pct: Number(eventual.descuento_pct) || 0, ...(puedeCargar ? { eventual_hydrom: true } : {}) };
   const destinoKey = JSON.stringify(destino);
   useEffect(() => {
     if (items.length === 0 || destino === 'ninguno') { setCalculos({}); setSugerencias({}); return; }
@@ -138,7 +143,7 @@ export default function CarritoPage() {
   }
 
   function abrirModalCotizar() {
-    if (perfil?.rol === 'vendedor' || perfil?.rol === 'distribuidor') {
+    if (perfil?.rol === 'vendedor' || perfil?.rol === 'distribuidor' || perfil?.rol === 'admin' || perfil?.rol === 'supervisor') {
       setModo(clientes.length === 0 ? 'eventual' : 'existente');
       setModalCotizar(true);
     } else {
@@ -163,6 +168,7 @@ export default function CarritoPage() {
         nombre: eventual.nombre,
         contacto: eventual.contacto,
         descuento_pct: eventual.descuento_pct,
+        tipo: eventual.tipo,
       };
     } else if (clienteSeleccionado) {
       payload.cliente_id = clienteSeleccionado;
@@ -196,7 +202,7 @@ export default function CarritoPage() {
         alert(`Pedido ${numeros} confirmado. ` + (json.backoffice
           ? `Se derivó a ${json.backoffice} para cargarlo en el sistema.`
           : 'Todavía no tenés un backoffice asignado: avisale a administración para que lo cargue.'));
-        router.push('/distribuidor/cotizaciones');
+        router.push(esStaffUi ? '/admin/pedidos' : '/distribuidor/cotizaciones');
         return;
       }
 
@@ -208,11 +214,14 @@ export default function CarritoPage() {
       } else {
         pestana?.close();
         alert('La cotización se creó, pero no se pudo generar el PDF. Podés abrirlo desde el detalle de la cotización.');
+        if (esStaffUi && primera?.id) { router.push(`/admin/cotizaciones/${primera.id}`); return; }
         if (esEquipo && primera?.id) { router.push(`/distribuidor/cotizaciones/${primera.id}`); return; }
       }
       
       // REDIRECCIÓN SEGÚN EL ROL
-      if (esEquipo) {
+      if (esStaffUi) {
+        router.push('/admin/cotizaciones');
+      } else if (esEquipo) {
         router.push('/distribuidor/cotizaciones'); // Va al panel de distribuidor
       } else {
         router.push('/cliente/mis-pedidos'); // Va a Mis Pedidos (cliente)
@@ -343,9 +352,9 @@ export default function CarritoPage() {
           <button onClick={() => { setAccionModal('cotizacion'); abrirModalCotizar(); }} disabled={cotizando || loading} className="btn-ghost bg-white text-slate-900 hover:bg-slate-100 flex-1 md:flex-none py-3 px-6">
             {cotizando ? 'Generando...' : 'Cotizar'}
           </button>
-          <button onClick={confirmarPedido} disabled={loading || cotizando} className="btn-primary flex-1 md:flex-none py-3 px-8 text-base">
+          {!esStaffUi && <button onClick={confirmarPedido} disabled={loading || cotizando} className="btn-primary flex-1 md:flex-none py-3 px-8 text-base">
             {loading ? 'Generando...' : 'Confirmar Pedido'}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -355,7 +364,7 @@ export default function CarritoPage() {
           <div className="bg-white rounded-lg p-6 w-full max-w-md space-y-4 shadow-xl">
             <h2 className="text-lg font-semibold">{accionModal === 'pedido' ? '¿Para quién es el pedido?' : '¿Para quién cotizás?'}</h2>
 
-            <div className="flex gap-2 text-sm">
+            {!esStaffUi && <div className="flex gap-2 text-sm">
               <button type="button" onClick={() => setModo('existente')}
                 className={`flex-1 py-2 rounded border ${modo === 'existente' ? 'bg-brand text-white border-brand' : 'bg-white'}`}>
                 Cliente existente
@@ -364,7 +373,7 @@ export default function CarritoPage() {
                 className={`flex-1 py-2 rounded border ${modo === 'eventual' ? 'bg-brand text-white border-brand' : 'bg-white'}`}>
                 Cliente eventual
               </button>
-            </div>
+            </div>}
 
             {modo === 'existente' ? (
               <>
@@ -402,6 +411,30 @@ export default function CarritoPage() {
                          onChange={e => setEventual({ ...eventual, descuento_pct: Number(e.target.value) })} />
                   <p className="text-xs text-slate-500 mt-1">No puede superar el descuento del distribuidor.</p>
                 </div>}
+                {puedeCargar && !esStaffUi && (() => {
+                  const tipo = TIPOS_EVENTUAL.find(t => t.id === eventual.tipo) ?? TIPOS_EVENTUAL[0];
+                  return (
+                    <div className="space-y-2">
+                      <div>
+                        <label className="text-sm font-medium">Tipo de cliente</label>
+                        <select className="input" value={tipo.id}
+                                onChange={e => { const t = TIPOS_EVENTUAL.find(x => x.id === e.target.value)!; setEventual({ ...eventual, tipo: t.id, descuento_pct: t.pcts[0] }); }}>
+                          {TIPOS_EVENTUAL.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium">Descuento</label>
+                        <div className="flex gap-2">
+                          {tipo.pcts.map(pc => (
+                            <button key={pc} type="button" onClick={() => setEventual({ ...eventual, descuento_pct: pc })}
+                              className={`flex-1 py-2 rounded border text-sm ${Number(eventual.descuento_pct) === pc ? 'bg-brand text-white border-brand' : 'bg-white'}`}>{pc}%</button>
+                          ))}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">Sin descuentos por cantidad.</p>
+                      </div>
+                    </div>
+                  );
+                })()}
                 {puedeCargar && accionModal === 'pedido' && <p className="text-xs text-slate-500">Si es un mail, le enviamos la confirmación del pedido.</p>}
               </div>
             )}

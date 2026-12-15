@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
 
-  const { items, cliente_id, eventual_pct } = await req.json();
+  const { items, cliente_id, eventual_pct, eventual_hydrom } = await req.json();
   if (!Array.isArray(items) || items.length === 0)
     return NextResponse.json({ error: 'Sin items' }, { status: 400 });
 
@@ -55,6 +55,12 @@ export async function POST(req: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     let c: any = data;
 
+    // Eventual de Hydrom: sin descuentos por cantidad, a precio de lista
+    if (pctEventual !== null && eventual_hydrom === true) {
+      const its = c.items.map((i: any) => ({ ...i, descuento_cantidad_pct: 0, precio_neto_con_dto_cant: i.precio_neto_snapshot, subtotal_neto_linea: r2(i.precio_neto_snapshot * i.cantidad) }));
+      c = { ...c, items: its, subtotal_neto_bruto: r2(its.reduce((a: number, i: any) => a + i.subtotal_neto_linea, 0)) };
+    }
+
     // Cliente eventual: se reemplaza el descuento base por el escrito a mano (igual que al generar la cotización)
     if (pctEventual !== null) {
       const bruto = c.subtotal_neto_bruto;
@@ -65,6 +71,7 @@ export async function POST(req: Request) {
       c = { ...c, descuento_cliente_pct: pctEventual, descuento_cliente_monto: montoDto, subtotal_neto_final: final, iva_monto: iva, total: r2(final + iva) };
     }
     resultados[m] = c;
+    if (pctEventual !== null && eventual_hydrom === true) { sugerencias[m] = []; continue; }
 
     // Avisos de "sumá N más y llevás X% de descuento" (si falla, el carrito sigue sin avisos)
     const { data: sug } = await admin.rpc('sugerir_descuentos', { p_cliente_id: clienteCalc, p_items: porMoneda[m] });

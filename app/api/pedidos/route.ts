@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getActor, puedeActuarSobreCliente, alcanceVendedor, esStaff } from '@/lib/authz';
 import { enviarMail, esc, APP_URL } from '@/lib/mail';
+import { TIPOS_EVENTUAL } from '@/lib/tiposEventual';
 import { linkWhatsApp } from '@/lib/whatsapp';
 import type { ResultadoCalculo } from '@/lib/types';
 
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
 
   // Cliente eventual (sin usuario): solo cotizaciones, solo distribuidor o su equipo,
   // con nombre y descuento escritos a mano (sin superar el descuento del distribuidor).
-  let ev: { nombre: string; contacto: string | null; pct: number; distribuidorId: string | null; fichaId: string | null } | null = null;
+  let ev: { nombre: string; contacto: string | null; pct: number; distribuidorId: string | null; fichaId: string | null; hydrom: boolean; tipo: string | null } | null = null;
   if (eventual) {
     if (!esCotizacion && !hydromActor)
       return NextResponse.json({ error: 'Los clientes eventuales solo admiten cotizaciones' }, { status: 400 });
@@ -43,16 +44,24 @@ export async function POST(req: Request) {
       fichaId = alcActor.fichaId;
       esHydrom = distribuidorId === null;
     } else if (esStaff(actor)) {
-      esHydrom = true;
+      return NextResponse.json({ error: 'Los clientes eventuales los cargan los vendedores. Elegí un cliente existente.' }, { status: 400 });
     }
     if (!distribuidorId && !esHydrom) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
     const nombre = String(eventual.nombre ?? '').trim().slice(0, 120);
     if (!nombre) return NextResponse.json({ error: 'Falta el nombre del cliente' }, { status: 400 });
     const contacto = String(eventual.contacto ?? '').trim().slice(0, 160) || null;
-    // Eventual de Hydrom: sin descuento base (solo los descuentos por cantidad de la lista)
+    // Eventual de Hydrom: se elige un tipo de cliente y uno de sus descuentos (sin descuentos por cantidad)
     let pct = 0;
-    if (!esHydrom) {
+    let tipoEv: string | null = null;
+    if (esHydrom) {
+      const tipo = TIPOS_EVENTUAL.find(t => t.id === String(eventual.tipo ?? ''));
+      const elegido = Number(eventual.descuento_pct);
+      if (!tipo || !(tipo.pcts as readonly number[]).includes(elegido))
+        return NextResponse.json({ error: 'Elegí el tipo de cliente y uno de sus descuentos' }, { status: 400 });
+      pct = elegido;
+      tipoEv = tipo.nombre;
+    } else {
       pct = Number(eventual.descuento_pct ?? 0);
       if (!Number.isFinite(pct) || pct < 0 || pct > 100)
         return NextResponse.json({ error: 'Descuento inválido' }, { status: 400 });
@@ -63,7 +72,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: `El descuento no puede superar el del distribuidor (${tope}%)` }, { status: 400 });
     }
 
-    ev = { nombre, contacto, pct, distribuidorId, fichaId };
+    ev = { nombre, contacto, pct, distribuidorId, fichaId, hydrom: esHydrom, tipo: tipoEv };
   }
 
   // ¿Pedido cargado por un vendedor de Hydrom a nombre de otro? -> pasa por el backoffice
@@ -156,6 +165,13 @@ export async function POST(req: Request) {
     if (errCalc) return NextResponse.json({ error: errCalc.message }, { status: 400 });
     let c = calc as ResultadoCalculo;
 
+    // Eventual de Hydrom: sin descuentos por cantidad, a precio de lista
+    if (ev?.hydrom) {
+      const rr = (n: number) => Math.round(n * 100) / 100;
+      const its = c.items.map(i => ({ ...i, descuento_cantidad_pct: 0, precio_neto_con_dto_cant: i.precio_neto_snapshot, subtotal_neto_linea: rr(i.precio_neto_snapshot * i.cantidad) }));
+      c = { ...c, items: its, subtotal_neto_bruto: rr(its.reduce((a, i) => a + i.subtotal_neto_linea, 0)) };
+    }
+
     // Cliente eventual: se reemplaza el descuento del cliente por el escrito a mano
     // (los descuentos por cantidad siguen las reglas de quien cotiza).
     if (ev) {
@@ -182,7 +198,7 @@ export async function POST(req: Request) {
       subtotal_neto_final: c.subtotal_neto_final,
       iva_monto: c.iva_monto,
       total: c.total,
-      notas: notas ?? null,
+      notas: ev?.tipo ? [`Cliente eventual: ${ev.tipo}`, notas].filter(Boolean).join(' · ') : (notas ?? null),
       version_lista: versionActual,
       fecha_vencimiento: fechaVencimiento,
       creado_por: user.id, // quién lo creó

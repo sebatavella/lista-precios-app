@@ -19,6 +19,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [esAdminCliente, setEsAdminCliente] = useState(false);
   const [esDistribuidor, setEsDistribuidor] = useState(false);
+  const [esStaffVista, setEsStaffVista] = useState(false);
   const [perfilRolLabel, setPerfilRolLabel] = useState('Panel Distribuidor');
   const [userName, setUserName] = useState('');
   const [colorMarca, setColorMarca] = useState<string | null>(null);
@@ -31,11 +32,12 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
       if (!user) { router.replace('/login'); return; }
 
       const { data: profile } = await supabase.from('profiles').select('rol, nombre').eq('id', user.id).single();
-      const rolesPermitidos = ['cliente', 'distribuidor', 'vendedor'];
+      const rolesPermitidos = ['cliente', 'distribuidor', 'vendedor', 'admin', 'supervisor'];
       if (!profile || !rolesPermitidos.includes(profile.rol)) { router.replace('/'); return; }
 
       if (profile.rol === 'distribuidor' || profile.rol === 'vendedor') setEsDistribuidor(true);
       if (profile.rol === 'vendedor') setPerfilRolLabel('Mi Panel');
+      if (profile.rol === 'admin' || profile.rol === 'supervisor') { setEsStaffVista(true); setPerfilRolLabel('Volver al panel'); }
       if (profile.nombre) setUserName(profile.nombre);
 
       const res = await fetch('/api/mi-perfil-cliente');
@@ -97,6 +99,12 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
               
               <Link href="/cliente/mis-pedidos" className="hover:text-brand">Mis Pedidos</Link>
               <Link href="/perfil" className="hover:text-brand">Mi Perfil</Link>
+
+ {esStaffVista && (
+                <Link href="/admin" className="btn-ghost border border-brand text-brand px-3 py-1.5 text-sm flex items-center gap-2 mr-2">
+                  <LayoutDashboard size={16} /> {perfilRolLabel}
+                </Link>
+              )}
 
               {esDistribuidor && (
                 <Link href="/distribuidor" className="btn-ghost border border-brand text-brand px-3 py-1.5 text-sm flex items-center gap-2 mr-2">
