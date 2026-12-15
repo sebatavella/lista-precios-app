@@ -2,6 +2,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireDistribuidorDelPedido } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
+import { pctDescuento, totalesDeItems } from '@/lib/descuento';
 
 export async function generarPedidoDesdeCotizacion(cotizacionId: string) {
   await requireDistribuidorDelPedido(cotizacionId);
@@ -84,6 +85,76 @@ export async function confirmarCotizacionEventual(cotizacionId: string) {
     throw new Error('Esta cotización ha caducado.');
   }
   await admin.from('pedidos').update({ estado: 'confirmada' }).eq('id', cotizacionId);
+  revalidatePath('/distribuidor/cotizaciones');
+  revalidatePath(`/distribuidor/cotizaciones/${cotizacionId}`);
+}
+
+
+// Genera el pedido solo con algunos ítems de una cotización confirmada.
+// Si se eligen todos, la cotización queda cumplida; si no, conserva los ítems restantes (con totales recalculados).
+export async function generarPedidoParcial(cotizacionId: string, itemIds: string[]) {
+  await requireDistribuidorDelPedido(cotizacionId);
+  const admin = createAdminClient();
+
+  const { data: cot } = await admin.from('pedidos').select('*, pedido_items(*)').eq('id', cotizacionId).single();
+  if (!cot) throw new Error('Cotización no encontrada');
+  if (cot.tipo_documento !== 'cotizacion' || cot.estado !== 'confirmada')
+    throw new Error('La cotización tiene que estar confirmada para generar el pedido.');
+
+  const todos: any[] = cot.pedido_items ?? [];
+  const elegidos = todos.filter(i => itemIds.includes(i.id));
+  if (elegidos.length === 0) throw new Error('No hay ítems seleccionados');
+  const resto = todos.filter(i => !itemIds.includes(i.id));
+  const completo = resto.length === 0;
+
+  const dtoPct = pctDescuento(cot.descuento_cliente_monto, cot.subtotal_neto_bruto);
+  const tot = completo
+    ? { subtotal_neto_bruto: cot.subtotal_neto_bruto, descuento_cliente_monto: cot.descuento_cliente_monto, subtotal_neto_final: cot.subtotal_neto_final, iva_monto: cot.iva_monto, total: cot.total }
+    : totalesDeItems(elegidos, dtoPct);
+
+  const { data: nuevo, error } = await admin.from('pedidos').insert({
+    cliente_id: cot.cliente_id,
+    vendedor_id: cot.vendedor_id,
+    moneda: cot.moneda,
+    estado: 'pendiente',
+    tipo_documento: 'pedido',
+    ...tot,
+    notas: `Generado desde cotización #${cot.numero}${completo ? '' : ' (parcial)'}`,
+    version_lista: cot.version_lista,
+    creado_por: cot.creado_por,
+    es_eventual: cot.es_eventual,
+    cliente_eventual_nombre: cot.cliente_eventual_nombre,
+    cliente_eventual_contacto: cot.cliente_eventual_contacto,
+    descuento_eventual_pct: cot.descuento_eventual_pct,
+    eventual_distribuidor_id: cot.eventual_distribuidor_id,
+  }).select('id').single();
+  if (error || !nuevo) throw new Error(error?.message ?? 'No se pudo crear el pedido');
+
+  const { error: errItems } = await admin.from('pedido_items').insert(elegidos.map(i => ({
+    pedido_id: nuevo.id,
+    producto_id: i.producto_id,
+    sku_snapshot: i.sku_snapshot,
+    nombre_snapshot: i.nombre_snapshot,
+    cantidad: i.cantidad,
+    precio_neto_snapshot: i.precio_neto_snapshot,
+    iva_pct_snapshot: i.iva_pct_snapshot,
+    descuento_cantidad_pct: i.descuento_cantidad_pct,
+    precio_neto_con_dto_cant: i.precio_neto_con_dto_cant,
+    subtotal_neto_linea: i.subtotal_neto_linea,
+  })));
+  if (errItems) {
+    await admin.from('pedidos').delete().eq('id', nuevo.id);
+    throw new Error(errItems.message);
+  }
+
+  if (completo) {
+    await admin.from('pedidos').update({ estado: 'cumplido' }).eq('id', cotizacionId);
+  } else {
+    // La cotización conserva solo lo que todavía no se pidió
+    await admin.from('pedido_items').delete().in('id', elegidos.map(i => i.id));
+    await admin.from('pedidos').update(totalesDeItems(resto, dtoPct)).eq('id', cotizacionId);
+  }
+
   revalidatePath('/distribuidor/cotizaciones');
   revalidatePath(`/distribuidor/cotizaciones/${cotizacionId}`);
 }

@@ -2,28 +2,24 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAccesoPedido } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
+import { enviarMail, esc, APP_URL } from '@/lib/mail';
 
-// Función auxiliar para notificar al distribuidor
+// Avisa por mail al distribuidor cuando su cliente confirma una cotización
 async function notificarDistribuidor(cotizacionId: string, mensaje: string) {
-  const admin = createAdminClient();
-  
-  const { data: cotizacion } = await admin
-    .from('pedidos')
-    .select('*, clientes(distribuidor_id, profiles(nombre))')
-    .eq('id', cotizacionId)
-    .single();
-
-  if (!cotizacion?.clientes?.[0]?.distribuidor_id) return;
-
-  const { data: dist } = await admin
-    .from('clientes')
-    .select('telefono, profiles(nombre)')
-    .eq('id', cotizacion.clientes[0].distribuidor_id)
-    .single();
-
-  if (dist?.telefono) {
-    const link = `https://wa.me/${dist.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(mensaje)}`;
-    console.log('Notificación para distribuidor:', link);
+  try {
+    const admin = createAdminClient();
+    const { data: cot } = await admin.from('pedidos').select('clientes(distribuidor_id)').eq('id', cotizacionId).single();
+    const cli: any = Array.isArray((cot as any)?.clientes) ? (cot as any).clientes[0] : (cot as any)?.clientes;
+    if (!cli?.distribuidor_id) return;
+    const { data: dist } = await admin.from('clientes').select('email').eq('id', cli.distribuidor_id).maybeSingle();
+    if (!dist?.email) return;
+    await enviarMail({
+      to: dist.email,
+      subject: 'Tu cliente confirmó una cotización',
+      html: `<p>${esc(mensaje)}</p><p><a href="${APP_URL}/distribuidor/cotizaciones">Ver cotizaciones</a></p>`,
+    });
+  } catch (e) {
+    console.error('No se pudo avisar al distribuidor', e);
   }
 }
 
@@ -50,6 +46,7 @@ export async function confirmarCotizacion(cotizacionId: string) {
   if (cotizacion.estado === 'caducado') {
     throw new Error('Esta cotización ha caducado y no puede confirmarse.');
   }
+  if (cotizacion.estado !== 'borrador') throw new Error('Esta cotización ya fue confirmada o cerrada.');
 
   if (cotizacion.fecha_vencimiento && new Date(cotizacion.fecha_vencimiento) < new Date()) {
     await admin.from('pedidos').update({ estado: 'caducado' }).eq('id', cotizacionId);
@@ -82,6 +79,7 @@ export async function confirmarCotizacionParcial(cotizacionId: string, itemsSele
 
   if (!cotizacion) throw new Error('Cotización no encontrada');
   if (cotizacion.estado === 'caducado') throw new Error('Esta cotización ha caducado.');
+  if (cotizacion.estado !== 'borrador') throw new Error('Esta cotización ya fue confirmada o cerrada.');
 
   // 2. Filtramos los items seleccionados
   const itemsFiltrados = cotizacion.pedido_items.filter((i: any) => itemsSeleccionados.includes(i.id));

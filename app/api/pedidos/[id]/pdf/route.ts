@@ -1,3 +1,4 @@
+import { pctDescuento, fmtPct } from '@/lib/descuento';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getActor, puedeAccederAlPedido } from '@/lib/authz';
@@ -179,7 +180,7 @@ export async function GET(
   doc.setTextColor(0);
   doc.text(`Subtotal Neto: $${pedido.subtotal_neto_bruto.toFixed(2)}`, 140, finalY);
   if (pedido.descuento_cliente_monto > 0) {
-    doc.text(`Descuento: -$${pedido.descuento_cliente_monto.toFixed(2)}`, 140, finalY + 6);
+    doc.text(`Descuento (${fmtPct(pctDescuento(pedido.descuento_cliente_monto, pedido.subtotal_neto_bruto))}%): -$${pedido.descuento_cliente_monto.toFixed(2)}`, 140, finalY + 6);
   }
   doc.text(`Subtotal con Dto: $${pedido.subtotal_neto_final.toFixed(2)}`, 140, finalY + 12);
   doc.text(`IVA: $${pedido.iva_monto.toFixed(2)}`, 140, finalY + 18);

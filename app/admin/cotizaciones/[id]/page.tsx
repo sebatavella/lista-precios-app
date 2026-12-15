@@ -1,3 +1,4 @@
+import { pctDescuento, fmtPct } from '@/lib/descuento';
 import BotonPdf from './BotonPdf';
 import { createClient } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/utils';
@@ -79,7 +80,7 @@ export default async function AdminCotizacionDetallePage({ params }: { params: P
         <div className="ml-auto w-64 space-y-1 text-sm">
           <div className="flex justify-between text-slate-600"><span>Subtotal Neto</span><span>{formatMoney(cotizacion.subtotal_neto_bruto, cotizacion.moneda)}</span></div>
           {cotizacion.descuento_cliente_monto > 0 && (
-            <div className="flex justify-between text-green-600"><span>Descuento</span><span>-{formatMoney(cotizacion.descuento_cliente_monto, cotizacion.moneda)}</span></div>
+            <div className="flex justify-between text-green-600"><span>Descuento ({fmtPct(pctDescuento(cotizacion.descuento_cliente_monto, cotizacion.subtotal_neto_bruto))}%)</span><span>-{formatMoney(cotizacion.descuento_cliente_monto, cotizacion.moneda)}</span></div>
           )}
           <div className="flex justify-between text-slate-600"><span>Subtotal con Dto</span><span>{formatMoney(cotizacion.subtotal_neto_final, cotizacion.moneda)}</span></div>
           <div className="flex justify-between text-slate-600"><span>IVA</span><span>{formatMoney(cotizacion.iva_monto, cotizacion.moneda)}</span></div>

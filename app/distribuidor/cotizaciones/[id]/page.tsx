@@ -5,6 +5,8 @@ import { getActor, puedeAccederAlPedido } from '@/lib/authz';
 import { formatMoney } from '@/lib/utils';
 import { generarPedidoDesdeCotizacion, marcarCumplido, confirmarCotizacionEventual } from '../actions';
 import BotonPdf from './BotonPdf';
+import GenerarParcial from './GenerarParcial';
+import { pctDescuento, fmtPct } from '@/lib/descuento';
 import AvisosDescuento from '@/app/components/AvisosDescuento';
 import { avisosDePedido } from '@/lib/avisos-descuento';
 
@@ -87,7 +89,7 @@ export default async function CotizacionDetallePage({ params }: { params: Promis
         <div className="mt-4 ml-auto w-full max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><span className="text-slate-500">Subtotal neto</span><span>{formatMoney(c.subtotal_neto_bruto, c.moneda)}</span></div>
           {Number(c.descuento_cliente_monto) > 0 && (
-            <div className="flex justify-between"><span className="text-slate-500">Descuento</span><span>-{formatMoney(c.descuento_cliente_monto, c.moneda)}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">Descuento ({fmtPct(pctDescuento(c.descuento_cliente_monto, c.subtotal_neto_bruto))}%)</span><span>-{formatMoney(c.descuento_cliente_monto, c.moneda)}</span></div>
           )}
           <div className="flex justify-between"><span className="text-slate-500">Subtotal con descuento</span><span>{formatMoney(c.subtotal_neto_final, c.moneda)}</span></div>
           <div className="flex justify-between"><span className="text-slate-500">IVA</span><span>{formatMoney(c.iva_monto, c.moneda)}</span></div>
@@ -105,10 +107,15 @@ export default async function CotizacionDetallePage({ params }: { params: Promis
       )}
 
       {esCotizacion && c.estado === 'confirmada' && (
-        <div className="flex gap-3">
-          <form action={async () => { 'use server'; await generarPedidoDesdeCotizacion(c.id); }}>
-            <button className="btn-primary">Generar Pedido</button>
-          </form>
+        <div className="space-y-3">
+          {items.length > 1 ? (
+            <GenerarParcial cotizacionId={c.id} moneda={c.moneda}
+              items={items.map(i => ({ id: i.id, sku: i.sku_snapshot, nombre: i.nombre_snapshot, cantidad: i.cantidad, subtotal: i.subtotal_neto_linea }))} />
+          ) : (
+            <form action={async () => { 'use server'; await generarPedidoDesdeCotizacion(c.id); }}>
+              <button className="btn-primary">Generar Pedido</button>
+            </form>
+          )}
           <form action={async () => { 'use server'; await marcarCumplido(c.id); }}>
             <button className="btn-ghost border">Marcar Cumplido</button>
           </form>

@@ -1,3 +1,4 @@
+import { pctDescuento, fmtPct } from '@/lib/descuento';
 import { createClient } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/utils';
 import { notFound } from 'next/navigation';
@@ -121,7 +122,7 @@ export default async function AdminPedidoDetallePage({ params }: { params: Promi
         <div className="ml-auto w-64 space-y-1 text-sm">
           <div className="flex justify-between text-slate-600"><span>Subtotal Neto</span><span>{formatMoney(pedido.subtotal_neto_bruto, moneda)}</span></div>
           {pedido.descuento_cliente_monto > 0 && (
-            <div className="flex justify-between text-green-600"><span>Descuento</span><span>-{formatMoney(pedido.descuento_cliente_monto, moneda)}</span></div>
+            <div className="flex justify-between text-green-600"><span>Descuento ({fmtPct(pctDescuento(pedido.descuento_cliente_monto, pedido.subtotal_neto_bruto))}%)</span><span>-{formatMoney(pedido.descuento_cliente_monto, moneda)}</span></div>
           )}
           <div className="flex justify-between text-slate-600"><span>Subtotal con Dto</span><span>{formatMoney(pedido.subtotal_neto_final, moneda)}</span></div>
           <div className="flex justify-between text-slate-600"><span>IVA</span><span>{formatMoney(pedido.iva_monto, moneda)}</span></div>
