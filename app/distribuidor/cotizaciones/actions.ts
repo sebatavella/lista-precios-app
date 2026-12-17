@@ -1,6 +1,6 @@
 'use server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { requireDistribuidorDelPedido, getActor } from '@/lib/authz';
+import { requireDistribuidorDelPedido, getActor, alcanceVendedor } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 import { pctDescuento, totalesDeItems } from '@/lib/descuento';
 
@@ -165,7 +165,11 @@ export async function generarPedidoParcial(cotizacionId: string, itemIds: string
 export async function marcarEnviadoAHydrom(pedidoId: string, numeroHydrom: number) {
   await requireDistribuidorDelPedido(pedidoId);
   const actor = await getActor();
-  if (!actor || actor.rol !== 'distribuidor') throw new Error('Sin permiso');
+  if (!actor) throw new Error('Sin permiso');
+  if (actor.rol !== 'distribuidor') {
+    const alc = await alcanceVendedor(actor);
+    if (!alc?.adminEmpresa) throw new Error('Sin permiso');
+  }
   const admin = createAdminClient();
   const { data: p } = await admin.from('pedidos').select('notas').eq('id', pedidoId).single();
   const marca = `Enviado a Hydrom (pedido #${numeroHydrom})`;

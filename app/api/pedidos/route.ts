@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
   const user = actor.user;
 
-  const { items, notas, tipo_documento, cliente_id, eventual } = await req.json();
+  const { items, notas, tipo_documento, cliente_id, eventual, a_nombre_distribuidor } = await req.json();
   
   if (!Array.isArray(items) || items.length === 0)
     return NextResponse.json({ error: 'Sin items' }, { status: 400 });
@@ -93,10 +93,13 @@ export async function POST(req: Request) {
   // Si viene un cliente_id (vendedor/distribuidor cotizando), usamos ese cliente.
   // Si no, usamos el usuario logueado (cliente normal).
   // En un cliente eventual el documento queda a nombre de quien lo crea.
-  const clienteFinalId = ev ? user.id : (cliente_id || user.id);
+  // El administrador adicional de un distribuidor puede pedir a Hydrom a nombre del distribuidor (con sus precios)
+  const distDelAdmin = a_nombre_distribuidor === true && !ev && !!alcActor?.adminEmpresa && !!alcActor.distribuidorId && actor.activo
+    ? alcActor.distribuidorId : null;
+  const clienteFinalId = ev ? user.id : (distDelAdmin ?? (cliente_id || user.id));
 
   // Solo puede cotizar/pedir para sí mismo o para clientes de su red o equipo
-  if (!(await puedeActuarSobreCliente(actor, clienteFinalId)))
+  if (!distDelAdmin && !(await puedeActuarSobreCliente(actor, clienteFinalId)))
     return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
 
   // 1. Traer cliente, vendedor y su teléfono

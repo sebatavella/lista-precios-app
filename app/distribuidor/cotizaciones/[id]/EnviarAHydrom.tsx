@@ -5,8 +5,8 @@ import { marcarEnviadoAHydrom } from '../actions';
 
 // El distribuidor le pide a Hydrom la mercadería de un pedido de su cliente,
 // con los precios y descuentos de su propia lista (como si lo hiciera desde su carrito).
-export default function EnviarAHydrom({ pedidoId, numero, clienteNombre, items }: {
-  pedidoId: string; numero: number; clienteNombre: string; items: { producto_id: string; cantidad: number }[];
+export default function EnviarAHydrom({ pedidoId, numero, clienteNombre, items, aNombreDistribuidor }: {
+  pedidoId: string; numero: number; clienteNombre: string; items: { producto_id: string; cantidad: number }[]; aNombreDistribuidor?: boolean;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -23,6 +23,7 @@ export default function EnviarAHydrom({ pedidoId, numero, clienteNombre, items }
         body: JSON.stringify({
           items: items.map(i => ({ producto_id: i.producto_id, cantidad: i.cantidad })),
           tipo_documento: 'pedido',
+          ...(aNombreDistribuidor ? { a_nombre_distribuidor: true } : {}),
           notas: `Pedido #${numero} de ${clienteNombre}`,
         }),
       });

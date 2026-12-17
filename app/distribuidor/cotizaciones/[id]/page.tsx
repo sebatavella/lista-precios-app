@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getActor, puedeAccederAlPedido } from '@/lib/authz';
+import { getActor, puedeAccederAlPedido, alcanceVendedor } from '@/lib/authz';
 import { formatMoney } from '@/lib/utils';
 import { generarPedidoDesdeCotizacion, marcarCumplido, confirmarCotizacionEventual } from '../actions';
 import BotonPdf from './BotonPdf';
@@ -30,6 +30,10 @@ export default async function CotizacionDetallePage({ params }: { params: Promis
   const perfil: any = Array.isArray(cli?.profiles) ? cli.profiles[0] : cli?.profiles;
   const vend: any = Array.isArray(c.vendedores) ? c.vendedores[0] : c.vendedores;
   const esCotizacion = c.tipo_documento === 'cotizacion';
+  // Puede enviar pedidos a Hydrom: el distribuidor titular o su administrador adicional
+  const alcAct = actor.rol === 'vendedor' ? await alcanceVendedor(actor) : null;
+  const esAdminAdicional = !!alcAct?.adminEmpresa && !!alcAct.distribuidorId;
+  const puedeEnviarAHydrom = actor.activo && (actor.rol === 'distribuidor' || esAdminAdicional);
   const items: any[] = c.pedido_items ?? [];
   // Avisos de próximo escalón: con los descuentos del cliente del documento, mientras no esté cerrado
   const avisos = ['borrador', 'pendiente'].includes(c.estado) ? await avisosDePedido(c.cliente_id, items) : [];
@@ -108,8 +112,8 @@ export default async function CotizacionDetallePage({ params }: { params: Promis
         </div>
       )}
 
-      {!esCotizacion && actor.rol === 'distribuidor' && actor.activo && c.estado === 'pendiente' && !String(c.notas ?? '').includes('Enviado a Hydrom') && items.length > 0 && (
-        <EnviarAHydrom pedidoId={c.id} numero={c.numero}
+      {!esCotizacion && puedeEnviarAHydrom && c.estado === 'pendiente' && !String(c.notas ?? '').includes('Enviado a Hydrom') && items.length > 0 && (
+        <EnviarAHydrom pedidoId={c.id} numero={c.numero} aNombreDistribuidor={esAdminAdicional}
           clienteNombre={c.es_eventual ? (c.cliente_eventual_nombre || 'cliente eventual') : (perfil?.nombre || cli?.email || 'cliente')}
           items={items.map(i => ({ producto_id: i.producto_id, cantidad: Number(i.cantidad) }))} />
       )}

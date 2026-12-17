@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAccesoPedido } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 import { enviarMail, esc, APP_URL } from '@/lib/mail';
+import { pctDescuento, totalesDeItems } from '@/lib/descuento';
 
 // Avisa por mail al distribuidor cuando su cliente confirma una cotización
 async function notificarDistribuidor(cotizacionId: string, mensaje: string) {
@@ -85,44 +86,54 @@ export async function confirmarCotizacionParcial(cotizacionId: string, itemsSele
   const itemsFiltrados = cotizacion.pedido_items.filter((i: any) => itemsSeleccionados.includes(i.id));
   if (itemsFiltrados.length === 0) throw new Error('No hay ítems seleccionados');
 
-  // 3. Recalculamos totales, manteniendo el descuento del cliente de la cotización
-  const r2 = (n: number) => Math.round(n * 100) / 100;
-  let nuevoSubtotal = 0;
-  itemsFiltrados.forEach((i: any) => nuevoSubtotal += i.subtotal_neto_linea);
-  nuevoSubtotal = r2(nuevoSubtotal);
+  // 3. Totales de lo confirmado, manteniendo el descuento (en %) de la cotización original
+  const dtoPct = pctDescuento(cotizacion.descuento_cliente_monto, cotizacion.subtotal_neto_bruto);
+  const resto = cotizacion.pedido_items.filter((i: any) => !itemsSeleccionados.includes(i.id));
 
-  // Solo se guarda el monto del descuento: se deduce el porcentaje de la cotización original
-  const dtoPct = Number(cotizacion.subtotal_neto_bruto) > 0
-    ? (Number(cotizacion.descuento_cliente_monto) / Number(cotizacion.subtotal_neto_bruto)) * 100
-    : 0;
-  const nuevoDtoMonto = r2(nuevoSubtotal * (dtoPct / 100));
-  const nuevoSubtotalFinal = r2(nuevoSubtotal - nuevoDtoMonto);
+  // 4. Lo que no se eligió NO se pierde: queda en una cotización nueva, con el mismo vencimiento
+  let restoId: string | null = null;
+  if (resto.length > 0) {
+    const { data: nueva, error: errNueva } = await admin.from('pedidos').insert({
+      cliente_id: cotizacion.cliente_id,
+      vendedor_id: cotizacion.vendedor_id,
+      moneda: cotizacion.moneda,
+      estado: 'borrador',
+      tipo_documento: 'cotizacion',
+      ...totalesDeItems(resto, dtoPct),
+      notas: `Ítems restantes de la cotización #${cotizacion.numero}`,
+      version_lista: cotizacion.version_lista,
+      creado_por: cotizacion.creado_por,
+      fecha_vencimiento: cotizacion.fecha_vencimiento,
+      es_eventual: cotizacion.es_eventual,
+      cliente_eventual_nombre: cotizacion.cliente_eventual_nombre,
+      cliente_eventual_contacto: cotizacion.cliente_eventual_contacto,
+      descuento_eventual_pct: cotizacion.descuento_eventual_pct,
+      eventual_distribuidor_id: cotizacion.eventual_distribuidor_id,
+    }).select('id').single();
+    if (errNueva || !nueva) throw new Error(errNueva?.message ?? 'No se pudo guardar el resto de la cotización');
+    const { error: errItems } = await admin.from('pedido_items').insert(resto.map((i: any) => ({
+      pedido_id: nueva.id,
+      producto_id: i.producto_id,
+      sku_snapshot: i.sku_snapshot,
+      nombre_snapshot: i.nombre_snapshot,
+      cantidad: i.cantidad,
+      precio_neto_snapshot: i.precio_neto_snapshot,
+      iva_pct_snapshot: i.iva_pct_snapshot,
+      descuento_cantidad_pct: i.descuento_cantidad_pct,
+      precio_neto_con_dto_cant: i.precio_neto_con_dto_cant,
+      subtotal_neto_linea: i.subtotal_neto_linea,
+    })));
+    if (errItems) {
+      await admin.from('pedidos').delete().eq('id', nueva.id);
+      throw new Error(errItems.message);
+    }
+    restoId = nueva.id;
+  }
 
-  let nuevoIva = 0;
-  itemsFiltrados.forEach((i: any) => {
-    nuevoIva += r2(i.subtotal_neto_linea * (1 - dtoPct / 100) * (i.iva_pct_snapshot / 100));
-  });
-  nuevoIva = r2(nuevoIva);
-
-  const nuevoTotal = r2(nuevoSubtotalFinal + nuevoIva);
-
-  // 4. Actualizar pedido (estado confirmada, NO tipo_documento)
-  await admin.from('pedidos').update({ 
-    estado: 'confirmada',
-    subtotal_neto_bruto: nuevoSubtotal,
-    descuento_cliente_monto: nuevoDtoMonto,
-    subtotal_neto_final: nuevoSubtotalFinal,
-    iva_monto: nuevoIva,
-    total: nuevoTotal
-  }).eq('id', cotizacionId);
-
-  // 5. Borrar items no seleccionados
-  const idsAEliminar = cotizacion.pedido_items
-    .filter((i: any) => !itemsSeleccionados.includes(i.id))
-    .map((i: any) => i.id);
-  
-  if (idsAEliminar.length > 0) {
-    await admin.from('pedido_items').delete().in('id', idsAEliminar);
+  // 5. La cotización original queda confirmada solo con lo elegido
+  await admin.from('pedidos').update({ estado: 'confirmada', ...totalesDeItems(itemsFiltrados, dtoPct) }).eq('id', cotizacionId);
+  if (resto.length > 0) {
+    await admin.from('pedido_items').delete().in('id', resto.map((i: any) => i.id));
   }
 
   // 6. Notificar al distribuidor
