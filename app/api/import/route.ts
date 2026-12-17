@@ -8,7 +8,7 @@ import { derivarCodigoBombaG1A } from '@/lib/bombas-g1';
 
 export const maxDuration = 60;
 
-type Modo = 'completo' | 'solo_precios';
+type Modo = 'completo' | 'solo_precios' | 'solo_nuevos';
 
 // Trae TODOS los productos (Supabase corta en 1000 filas por consulta)
 async function traerProductos(admin: ReturnType<typeof createAdminClient>) {
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
 
   const body = await req.json();
   const { productos, resumenCambios } = body;
-  const modo: Modo = body.modo === 'solo_precios' ? 'solo_precios' : 'completo';
+  const modo: Modo = body.modo === 'solo_precios' ? 'solo_precios' : body.modo === 'solo_nuevos' ? 'solo_nuevos' : 'completo';
   const vistaPrevia: boolean = body.vistaPrevia === true;
 
   if (!Array.isArray(productos) || productos.length === 0)
@@ -81,6 +81,7 @@ export async function POST(req: Request) {
   const cambiosPrecio: Array<{ sku: string; nombre: string; antes: number | null; despues: number | null; moneda: string; pct: number | null }> = [];
   let sinCambios = 0;
   let nuevosIgnorados = 0;
+  let yaExisten = 0;
 
   for (const [sku, p] of validos) {
     const ex = porSku.get(sku);
@@ -88,6 +89,7 @@ export async function POST(req: Request) {
       if (modo === 'solo_precios') nuevosIgnorados++; else nuevos.push(sku);
       continue;
     }
+    if (modo === 'solo_nuevos') { yaExisten++; continue; } // no se toca lo que ya existe
     const antes = ex.precio_neto === null ? null : Number(ex.precio_neto);
     const cambia = antes !== p.precio_neto || ex.moneda !== p.moneda || Number(ex.iva_pct) !== Number(p.iva_pct);
     if (cambia) {
@@ -117,6 +119,7 @@ export async function POST(req: Request) {
       muestraCambios: cambiosPrecio.slice(0, 20),
       sinCambios,
       nuevosIgnorados,
+      yaExisten,
       reactivar: aReactivar,
       desactivar: aDesactivar.length,
       muestraDesactivar: aDesactivar.slice(0, 30).map(p => ({ sku: p.sku, nombre: p.nombre })),
@@ -161,13 +164,21 @@ export async function POST(req: Request) {
     const catCache = new Map<string, string | null>();
     const conImagen: any[] = [];
     const sinImagen: any[] = [];
-    for (const p of validos.values()) {
+    const aProcesar = [...validos.values()].filter(p => modo === 'completo' || !porSku.has(p.sku));
+    for (const p of aProcesar) {
       let categoria_id: string | null = null;
       if (p.categoria) {
         if (catCache.has(p.categoria)) categoria_id = catCache.get(p.categoria)!;
         else {
           try {
-            categoria_id = await resolverCategoriaJerarquica(admin, p.categoria);
+            categoria_id = null;
+            // En "solo nuevos", un nombre sin "/" se busca tal cual entre las categorías existentes (sin crear duplicadas)
+            if (modo === 'solo_nuevos' && !p.categoria.includes('/')) {
+              const { data: coinc } = await admin.from('categorias').select('id').eq('nombre', p.categoria.trim());
+              if (coinc && coinc.length === 1) categoria_id = coinc[0].id;
+              else if (coinc && coinc.length > 1) throw new Error(`"${p.categoria}" existe más de una vez en el árbol; indicá la ruta completa con "/"`);
+            }
+            if (!categoria_id) categoria_id = await resolverCategoriaJerarquica(admin, p.categoria);
             catCache.set(p.categoria, categoria_id);
           } catch (e: any) {
             errores.push({ sku: p.sku, error: `Categoría: ${e.message ?? e}` });
@@ -211,13 +222,15 @@ export async function POST(req: Request) {
     resumen_cambios: resumenCambios ||
       (modo === 'solo_precios'
         ? `Actualización de precios: ${cambiosPrecio.length} productos.`
-        : `Actualización masiva: ${validos.size} productos.`),
+        : modo === 'solo_nuevos'
+          ? `Productos nuevos: ${nuevos.length}.`
+          : `Actualización masiva: ${validos.size} productos.`),
     creada_por: user.id,
   });
 
   return NextResponse.json({
     modo,
-    upserted: modo === 'solo_precios' ? cambiosPrecio.length + sinCambios : validos.size,
+    upserted: modo === 'solo_precios' ? cambiosPrecio.length + sinCambios : modo === 'solo_nuevos' ? nuevos.length : validos.size,
     nuevos: nuevos.length,
     preciosActualizados: cambiosPrecio.length,
     desactivados: aDesactivar.length,

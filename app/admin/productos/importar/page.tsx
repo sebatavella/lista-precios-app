@@ -4,13 +4,13 @@ import * as XLSX from 'xlsx';
 import { productoSchema, type ProductoCSV } from '@/lib/schemas';
 import { calcularSiguienteVersion } from '@/lib/utils';
 
-type Modo = 'completo' | 'solo_precios';
+type Modo = 'completo' | 'solo_precios' | 'solo_nuevos';
 
 type Previa = {
   modo: Modo; total: number; nuevos: number; muestraNuevos: string[];
   cambiosPrecio: number;
   muestraCambios: Array<{ sku: string; nombre: string; antes: number | null; despues: number | null; moneda: string; pct: number | null }>;
-  sinCambios: number; nuevosIgnorados: number; reactivar: number; desactivar: number;
+  sinCambios: number; nuevosIgnorados: number; yaExisten?: number; reactivar: number; desactivar: number;
   muestraDesactivar: Array<{ sku: string; nombre: string }>;
   errores: Array<{ sku: string; error: string }>;
 };
@@ -101,6 +101,8 @@ export default function ImportarPage() {
     setResultado(
       json.modo === 'solo_precios'
         ? `¡Listo! Precios actualizados: ${json.preciosActualizados} | Nueva versión: ${json.nuevaVersion}`
+        : json.modo === 'solo_nuevos'
+        ? `¡Listo! Productos nuevos agregados: ${json.nuevos} | Nueva versión: ${json.nuevaVersion}`
         : `¡Listo! Importados: ${json.upserted} (nuevos: ${json.nuevos}) | Desactivados: ${json.desactivados} | Nueva versión: ${json.nuevaVersion}`
     );
     setFilas([]); setPrevia(null); setResumenCambios('');
@@ -128,6 +130,10 @@ export default function ImportarPage() {
         <label className="flex gap-2 text-sm items-start">
           <input type="radio" checked={modo === 'completo'} onChange={() => { setModo('completo'); setPrevia(null); }} />
           <span><b>Actualización completa</b>: crea y actualiza productos, y <b>desactiva</b> los que no vengan en el archivo.</span>
+        </label>
+        <label className="flex gap-2 text-sm items-start">
+          <input type="radio" checked={modo === 'solo_nuevos'} onChange={() => { setModo('solo_nuevos'); setPrevia(null); }} />
+          <span><b>Solo agregar productos nuevos</b>: crea los SKU que todavía no existen. No modifica ni desactiva ninguno de los existentes. La categoría puede ser solo el nombre de la subcategoría.</span>
         </label>
         <label className="flex gap-2 text-sm items-start">
           <input type="radio" checked={modo === 'solo_precios'} onChange={() => { setModo('solo_precios'); setPrevia(null); }} />
@@ -160,9 +166,10 @@ export default function ImportarPage() {
         <div className="card space-y-4">
           <h3 className="font-semibold">Qué va a pasar</h3>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-sm">
-            {previa.modo === 'completo' && <Cuadro n={previa.nuevos} t="Productos nuevos" />}
-            <Cuadro n={previa.cambiosPrecio} t="Precios que cambian" />
-            <Cuadro n={previa.sinCambios} t="Sin cambios" />
+            {previa.modo !== 'solo_precios' && <Cuadro n={previa.nuevos} t="Productos nuevos" />}
+            {previa.modo !== 'solo_nuevos' && <Cuadro n={previa.cambiosPrecio} t="Precios que cambian" />}
+            {previa.modo !== 'solo_nuevos' && <Cuadro n={previa.sinCambios} t="Sin cambios" />}
+            {previa.modo === 'solo_nuevos' && <Cuadro n={previa.yaExisten ?? 0} t="Ya existen (no se tocan)" />}
             {previa.modo === 'completo' && <Cuadro n={previa.reactivar} t="Se reactivan" />}
             {previa.modo === 'completo' && <Cuadro n={previa.desactivar} t="Se desactivan" alerta={previa.desactivar > 0} />}
             {previa.modo === 'solo_precios' && <Cuadro n={previa.nuevosIgnorados} t="SKU nuevos (ignorados)" />}
