@@ -2,8 +2,11 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { formatMoney } from '@/lib/utils';
 import Link from 'next/link';
+import FiltrosDocumentos from '@/app/components/FiltrosDocumentos';
+import { filtrarDocs, nombreDoc, etiquetaEstado, type FiltrosDocs } from '@/lib/filtroDocs';
 
-export default async function AdminCotizacionesPage() {
+export default async function AdminCotizacionesPage({ searchParams }: { searchParams: Promise<FiltrosDocs> }) {
+  const filtros = await searchParams;
   const supabase = await createClient();
   const admin = createAdminClient();
   
@@ -19,13 +22,14 @@ export default async function AdminCotizacionesPage() {
   const idsDirectos = clientesDirectos?.map(c => c.id) || [];
 
   // 3. Buscamos solo las cotizaciones de esos clientes
-  const { data: cotizaciones } = await admin
+  const { data: cotizacionesTodas } = await admin
     .from('pedidos')
     .select('*, clientes(email, profiles(nombre)), vendedores(nombre)')
     .eq('tipo_documento', 'cotizacion')
     .in('cliente_id', idsDirectos)
     .or('es_eventual.eq.false,eventual_distribuidor_id.is.null')
     .order('created_at', { ascending: false });
+  const cotizaciones = filtrarDocs(cotizacionesTodas ?? [], filtros);
 
   return (
     <div className="space-y-4">
@@ -34,6 +38,8 @@ export default async function AdminCotizacionesPage() {
         {/* <Link href="/admin/cotizaciones/nueva" className="btn-primary">+ Nueva Cotización</Link> */}
       </div>
       <p className="text-sm text-slate-500">Presupuestos generados para clientes directos.</p>
+
+      <FiltrosDocumentos ruta="/admin/cotizaciones" valores={filtros} />
 
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
@@ -57,7 +63,7 @@ export default async function AdminCotizacionesPage() {
                 <td className="text-xs text-slate-500">
                   {c.fecha_vencimiento ? new Date(c.fecha_vencimiento).toLocaleDateString('es-AR') : '—'}
                 </td>
-                <td>{c.es_eventual ? <>{c.cliente_eventual_nombre} <span className="text-xs text-slate-400">(eventual)</span></> : (c.clientes?.profiles?.nombre || c.clientes?.email)}</td>
+                <td>{nombreDoc(c)}{c.es_eventual && <span className="text-xs text-slate-400"> (eventual)</span>}</td>
                 <td>{c.moneda}</td>
                 <td className="text-right font-medium">{formatMoney(c.total, c.moneda)}</td>
                 <td>
@@ -66,7 +72,7 @@ export default async function AdminCotizacionesPage() {
                     c.estado === 'confirmada' ? 'text-green-600' :
                     c.estado === 'cumplido' ? 'text-blue-600' : 'text-red-500'
                   }`}>
-                    {c.estado}
+                    {etiquetaEstado(c.estado)}
                   </span>
                 </td>
                 <td className="text-right">

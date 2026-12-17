@@ -20,12 +20,19 @@ export async function GET() {
   let marcaId: string | null = null;
   let adminEmpresa = false;
   let esBackoffice = false;
+  let esVendedorHydrom = false;
+  let vendedoresHydrom: { id: string; nombre: string }[] = [];
   if (prof?.rol === 'distribuidor') marcaId = user.id;
   else if (prof?.rol === 'vendedor') {
     const { data: v } = await admin.from('vendedores').select('distribuidor_id, admin_empresa, activo, ve_todos_clientes').eq('perfil_id', user.id).maybeSingle();
     marcaId = v?.distribuidor_id ?? null;
     adminEmpresa = !!v && v.activo !== false && v.admin_empresa === true && !!v.distribuidor_id;
     esBackoffice = !!v && v.activo !== false && !v.distribuidor_id && v.ve_todos_clientes === true;
+    esVendedorHydrom = !!v && v.activo !== false && !v.distribuidor_id;
+    if (esBackoffice) {
+      const { data: vs } = await admin.from('vendedores').select('id, nombre').is('distribuidor_id', null).eq('activo', true).order('nombre');
+      vendedoresHydrom = vs ?? [];
+    }
   } else marcaId = cliente.distribuidor_id ?? null;
 
   let logoUrl: string | null = null;
@@ -43,6 +50,8 @@ export async function GET() {
     esAdminCliente: cliente.es_admin_cliente,
     adminEmpresa,
     esBackoffice,
+    esVendedorHydrom,
+    vendedoresHydrom,
     logoUrl,
     colorPrimario,
     version

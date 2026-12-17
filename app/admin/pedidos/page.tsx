@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { formatMoney } from '@/lib/utils';
 import Link from 'next/link';
+import { filtrarDocs } from '@/lib/filtroDocs';
 
 export default async function AdminPedidosPage({
   searchParams
@@ -35,7 +36,7 @@ export default async function AdminPedidosPage({
     .in('cliente_id', idsDirectos) // <-- FILTRO CLAVE
     .or('es_eventual.eq.false,eventual_distribuidor_id.is.null')
     .order('created_at', { ascending: false })
-    .limit(100);
+    .limit(q && isNaN(Number(q)) ? 400 : 100);
 
   if (soloSinAtender) {
     query = query.eq('estado', 'pendiente').lte('created_at', limiteAlerta);
@@ -48,15 +49,15 @@ export default async function AdminPedidosPage({
   if (q) {
     if (!isNaN(Number(q))) {
       query = query.eq('numero', Number(q));
-    } else {
-      query = query.ilike('clientes.email', `%${q}%`);
     }
+    // Si no es un número, se busca por nombre o email del cliente después de traer los pedidos
   }
 
   if (desde) query = query.gte('created_at', desde);
   if (hasta) query = query.lte('created_at', hasta + 'T23:59:59');
 
-  const { data: pedidos } = await query;
+  const { data: pedidosTraidos } = await query;
+  const pedidos = q && isNaN(Number(q)) ? filtrarDocs(pedidosTraidos ?? [], { q }) : pedidosTraidos;
 
   // Vendedores de Hydrom (para el filtro) y cuántos pedidos pendientes llevan demasiado sin respuesta
   const { data: vendedores } = await admin
@@ -112,7 +113,7 @@ export default async function AdminPedidosPage({
 
       <form className="card grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
         <div>
-          <label className="text-xs font-medium text-slate-500">Buscar (N° o Email)</label>
+          <label className="text-xs font-medium text-slate-500">Buscar (N° o cliente)</label>
           <input name="q" defaultValue={q} placeholder="Ej: 123" className="input text-sm" />
         </div>
         <div>

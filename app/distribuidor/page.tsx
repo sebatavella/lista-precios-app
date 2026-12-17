@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import Link from 'next/link';
 import SelectorVendedor from './SelectorVendedor';
 import DescuentoEditable from './DescuentoEditable';
-import { getActor, clientesGestionados, distribuidorEfectivoId } from '@/lib/authz';
+import { getActor, clientesGestionados, distribuidorEfectivoId, alcanceVendedor } from '@/lib/authz';
 
 export default async function DistribuidorPage() {
   const supabase = await createClient();
@@ -16,6 +16,9 @@ export default async function DistribuidorPage() {
   const distId = actor ? await distribuidorEfectivoId(actor) : null;
   // Un vendedor designado administrador adicional también invita clientes y les asigna vendedor
   const esVendedor = actor?.rol === 'vendedor' && !distId;
+  // Los vendedores de Hydrom (y el backoffice) también invitan clientes
+  const alcActor = actor && actor.rol === 'vendedor' ? await alcanceVendedor(actor) : null;
+  const esVendedorHydrom = !!alcActor && alcActor.distribuidorId === null;
 
   // Clientes de la red (distribuidor) o los que le corresponden al vendedor
   const ids = actor ? (await clientesGestionados(actor)) ?? [] : [];
@@ -39,7 +42,7 @@ export default async function DistribuidorPage() {
           <h1 className="text-2xl font-semibold">Mis Clientes</h1>
           <p className="text-sm text-slate-500">{esVendedor ? 'Clientes que tenés asignados.' : 'Gestioná los clientes de tu red.'}</p>
         </div>
-        {!esVendedor && <Link href="/distribuidor/clientes/nuevo" className="btn-primary">+ Nuevo Cliente</Link>}
+        {(!esVendedor || esVendedorHydrom) && <Link href="/distribuidor/clientes/nuevo" className="btn-primary">+ Nuevo Cliente</Link>}
       </div>
 
       <div className="card overflow-x-auto">
