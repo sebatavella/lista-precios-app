@@ -1,28 +1,8 @@
-// Cálculo de precios: grupos de aumento y (más adelante) precio por costo.
+// Cálculo de precios: aumentos por categoría y (más adelante) precio por costo.
 
-export type CategoriaPrecio = {
-  id: string; parent_id: string | null;
-  grupo_aumento_id: string | null; grupo_aumento_usd_id: string | null;
-};
-export type ProductoPrecio = {
-  categoria_id: string | null; moneda: string; grupo_aumento_id: string | null;
-};
+export type CategoriaBase = { id: string; nombre: string; parent_id: string | null };
 
 export const r2 = (n: number) => Math.round(n * 100) / 100;
-
-// Grupo de aumento de un producto: el propio, si lo tiene; si no, el de su categoría o el de la
-// categoría madre más cercana (en pesos o en dólares según la moneda del producto).
-export function grupoEfectivo(p: ProductoPrecio, porId: Map<string, CategoriaPrecio>): string | null {
-  if (p.grupo_aumento_id) return p.grupo_aumento_id;
-  const usd = String(p.moneda) === 'USD';
-  let c = p.categoria_id ? porId.get(p.categoria_id) : undefined;
-  for (let i = 0; c && i < 20; i++) {
-    const g = usd ? c.grupo_aumento_usd_id : c.grupo_aumento_id;
-    if (g) return g;
-    c = c.parent_id ? porId.get(c.parent_id) : undefined;
-  }
-  return null;
-}
 
 // Supabase corta en 1000 filas por consulta
 export async function traerTodos(admin: any, tabla: string, columnas: string, orden = 'id'): Promise<any[]> {
@@ -34,6 +14,39 @@ export async function traerTodos(admin: any, tabla: string, columnas: string, or
     if (!data || data.length < 1000) break;
   }
   return todos;
+}
+
+// Las categorías elegidas más todas sus subcategorías
+export function conDescendientes(cats: CategoriaBase[], ids: string[]): Set<string> {
+  const hijos = new Map<string, string[]>();
+  for (const c of cats) if (c.parent_id) hijos.set(c.parent_id, [...(hijos.get(c.parent_id) ?? []), c.id]);
+  const out = new Set<string>();
+  const cola = [...ids];
+  while (cola.length) {
+    const id = cola.pop()!;
+    if (out.has(id)) continue;
+    out.add(id);
+    cola.push(...(hijos.get(id) ?? []));
+  }
+  return out;
+}
+
+// "Raíz / Subcategoría" para cada categoría
+export function etiquetasCategorias(cats: CategoriaBase[]): Map<string, string> {
+  const porId = new Map(cats.map(c => [c.id, c]));
+  const m = new Map<string, string>();
+  for (const c of cats) {
+    const partes: string[] = [];
+    let x: CategoriaBase | undefined = c;
+    for (let i = 0; x && i < 20; i++) { partes.unshift(x.nombre.trim()); x = x.parent_id ? porId.get(x.parent_id) : undefined; }
+    m.set(c.id, partes.join(' / '));
+  }
+  return m;
+}
+
+// Códigos pegados en un cuadro de texto (separados por espacios, comas o renglones)
+export function parseCodigos(txt: string): string[] {
+  return [...new Set(String(txt ?? '').split(/[\s,;]+/).map(s => s.trim()).filter(Boolean))];
 }
 
 export function parseFactor(s: string): number {

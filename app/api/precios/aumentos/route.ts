@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getActor, esAdmin } from '@/lib/authz';
-import { grupoEfectivo, traerTodos, r2 } from '@/lib/precios';
+import { conDescendientes, etiquetasCategorias, parseCodigos, traerTodos, r2 } from '@/lib/precios';
 import { calcularSiguienteVersion } from '@/lib/utils';
 
 export const maxDuration = 60;
@@ -38,9 +38,9 @@ export async function POST(req: Request) {
   try {
     // ---------- Revertir un aumento ya aplicado ----------
     if (accion === 'revertir') {
-      const { data: aum } = await admin.from('aumentos').select('id, grupo_id, factor, revertido_at, grupos_aumento(nombre)').eq('id', body.aumento_id).maybeSingle();
+      const { data: aum } = await admin.from('aumentos').select('id, factor, revertido_at, alcance_texto').eq('id', body.aumento_id).maybeSingle();
       if (!aum) return NextResponse.json({ error: 'Aumento no encontrado' }, { status: 404 });
-      const gnombre: string = ((Array.isArray(aum.grupos_aumento) ? aum.grupos_aumento[0] : aum.grupos_aumento) as any)?.nombre ?? '';
+      const gnombre: string = aum.alcance_texto ?? '';
       if (aum.revertido_at) return NextResponse.json({ error: 'Ese aumento ya fue revertido' }, { status: 400 });
 
       const hist = await traerTodosHistorial(admin, aum.id);
@@ -73,31 +73,44 @@ export async function POST(req: Request) {
     const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(body.fecha ?? '')) ? String(body.fecha) : new Date().toISOString().slice(0, 10);
     const nota = String(body.nota ?? '').trim().slice(0, 200) || null;
 
-    const { data: grupo } = await admin.from('grupos_aumento').select('id, nombre').eq('id', body.grupo_id).maybeSingle();
-    if (!grupo) return NextResponse.json({ error: 'Grupo no encontrado' }, { status: 404 });
+    const categoriaIds: string[] = Array.isArray(body.categoria_ids) ? body.categoria_ids.map(String) : [];
+    const skus = parseCodigos(Array.isArray(body.skus) ? body.skus.join(' ') : String(body.skus ?? ''));
+    const monedaFiltro = body.moneda === 'ARS' || body.moneda === 'USD' ? String(body.moneda) : '';
+    if (categoriaIds.length === 0 && skus.length === 0)
+      return NextResponse.json({ error: 'Elegí al menos una categoría o pegá una lista de códigos' }, { status: 400 });
 
-    const cats = await traerTodos(admin, 'categorias', 'id, parent_id, grupo_aumento_id, grupo_aumento_usd_id');
-    const prods = await traerTodos(admin, 'productos', 'id, sku, nombre, origen, moneda, iva_pct, precio_neto, categoria_id, grupo_aumento_id, activo');
-    const porId = new Map(cats.map((c: any) => [c.id, c]));
-    const delGrupo = prods.filter(p => p.activo && grupoEfectivo(p, porId) === grupo.id);
-    const conPrecio = delGrupo.filter(p => p.precio_neto !== null);
+    const cats = await traerTodos(admin, 'categorias', 'id, nombre, parent_id');
+    const prods = await traerTodos(admin, 'productos', 'id, sku, nombre, origen, moneda, iva_pct, precio_neto, categoria_id, activo');
+    const enCategorias = conDescendientes(cats, categoriaIds);
+    const skuSet = new Set(skus);
+    const etiquetas = etiquetasCategorias(cats);
+    const monedaOk = (p: any) => !monedaFiltro || String(p.moneda) === monedaFiltro;
+    const delAlcance = prods.filter(p => p.activo && monedaOk(p) && ((p.categoria_id && enCategorias.has(p.categoria_id)) || skuSet.has(p.sku)));
+    const conPrecio = delAlcance.filter(p => p.precio_neto !== null);
     const cambios = conPrecio.map(p => ({ p, antes: Number(p.precio_neto), despues: r2(Number(p.precio_neto) * factor) }));
+    const conocidos = new Set(prods.map(p => p.sku));
+    const noEncontrados = skus.filter(s => !conocidos.has(s));
+    const partes: string[] = [];
+    if (categoriaIds.length) partes.push(categoriaIds.map(id => etiquetas.get(id) ?? id).join('; '));
+    if (skus.length) partes.push(`${skus.length} código(s)`);
+    if (monedaFiltro) partes.push(monedaFiltro === 'USD' ? 'solo dólares' : 'solo pesos');
+    const alcanceTexto = partes.join(' · ').slice(0, 300);
 
     if (accion === 'vista_previa') {
       return NextResponse.json({
-        vistaPrevia: true, grupo: grupo.nombre, factor,
+        vistaPrevia: true, alcance: alcanceTexto, factor, noEncontrados: noEncontrados.slice(0, 20),
         total: cambios.length,
-        sinPrecio: delGrupo.length - conPrecio.length,
+        sinPrecio: delAlcance.length - conPrecio.length,
         pesos: cambios.filter(c => String(c.p.moneda) !== 'USD').length,
         dolares: cambios.filter(c => String(c.p.moneda) === 'USD').length,
         muestra: cambios.slice(0, 12).map(c => ({ sku: c.p.sku, nombre: c.p.nombre, moneda: String(c.p.moneda), antes: c.antes, despues: c.despues })),
       });
     }
 
-    if (cambios.length === 0) return NextResponse.json({ error: 'Ese grupo no tiene productos con precio. Revisá la asignación por categoría.' }, { status: 400 });
+    if (cambios.length === 0) return NextResponse.json({ error: 'No hay productos con precio en lo que elegiste.' }, { status: 400 });
 
     const { data: aum, error: errAum } = await admin.from('aumentos')
-      .insert({ grupo_id: grupo.id, fecha, factor, nota, productos_afectados: cambios.length, aplicado_por: actor.user.id })
+      .insert({ categoria_ids: categoriaIds, skus, moneda: monedaFiltro || null, alcance_texto: alcanceTexto, fecha, factor, nota, productos_afectados: cambios.length, aplicado_por: actor.user.id })
       .select('id').single();
     if (errAum || !aum) throw errAum ?? new Error('No se pudo registrar el aumento');
 
@@ -106,9 +119,9 @@ export async function POST(req: Request) {
     })));
     await insertHistorial(admin, cambios.map(c => ({
       producto_id: c.p.id, sku: c.p.sku, precio_anterior: c.antes, precio_nuevo: c.despues, moneda: String(c.p.moneda),
-      motivo: 'aumento', detalle: `${grupo.nombre} ×${String(factor).replace('.', ',')}`, aumento_id: aum.id, created_by: actor.user.id,
+      motivo: 'aumento', detalle: `${alcanceTexto} ×${String(factor).replace('.', ',')}`, aumento_id: aum.id, created_by: actor.user.id,
     })));
-    const nueva = await subirVersion(admin, `Aumento ${grupo.nombre} ×${String(factor).replace('.', ',')}: ${cambios.length} productos.`, actor.user.id);
+    const nueva = await subirVersion(admin, `Aumento ×${String(factor).replace('.', ',')} (${alcanceTexto.slice(0, 120)}): ${cambios.length} productos.`, actor.user.id);
     return NextResponse.json({ ok: true, aumento_id: aum.id, total: cambios.length, nuevaVersion: nueva });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message ?? 'Error' }, { status: 500 });
