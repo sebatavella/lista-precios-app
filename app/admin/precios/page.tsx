@@ -28,6 +28,14 @@ export default async function PreciosPage() {
         Un aumento multiplica el precio actual por un factor (1,06 = +6%) en las categorías que elijas (con todas sus subcategorías)
         o en una lista de códigos. Antes de aplicarlo ves la vista previa; queda registrado, sube la versión de la lista y se puede revertir.
       </p>
+      <div className="card space-y-2">
+        <h2 className="font-semibold">Archivos para Bejerman</h2>
+        <p className="text-sm text-slate-500">Precios actuales de los productos activos con precio, en el formato de las hojas &ldquo;Para base datos&rdquo;. Los códigos con letras no se incluyen.</p>
+        <div className="flex gap-2">
+          <a className="btn-primary" href="/api/precios/exportar-bejerman?moneda=ARS">Descargar pesos</a>
+          <a className="btn-primary" href="/api/precios/exportar-bejerman?moneda=USD">Descargar dólares</a>
+        </div>
+      </div>
       <PreciosManager categorias={categorias} aumentos={aumentos as any} />
       <CostosPanel categorias={categorias} cadena={cadena} />
     </div>
