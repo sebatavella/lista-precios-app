@@ -23,7 +23,10 @@ export default async function PreciosPage() {
 
   return (
     <div className="space-y-4 max-w-6xl">
-      <h1 className="text-2xl font-semibold">Precios: aumentos</h1>
+      <div className="flex items-baseline gap-4">
+        <h1 className="text-2xl font-semibold">Precios: aumentos</h1>
+        <a href="/admin/precios/historial" className="text-sm text-brand-600 hover:underline">Ver historial de un producto →</a>
+      </div>
       <p className="text-sm text-slate-500">
         Un aumento multiplica el precio actual por un factor (1,06 = +6%) en las categorías que elijas (con todas sus subcategorías)
         o en una lista de códigos. Antes de aplicarlo ves la vista previa; queda registrado, sube la versión de la lista y se puede revertir.
