@@ -6,9 +6,13 @@ export const dynamic = 'force-dynamic';
 const fmt = (n: number | null, m: string) => n === null ? '—' : (m === 'USD' ? 'USD ' : '$ ') + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MOTIVOS: Record<string, string> = { aumento: 'Aumento', costo: 'Carga de costo', 'reversión': 'Reversión' };
 
-export default async function HistorialPrecio({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function HistorialPrecio({ searchParams }: { searchParams: Promise<{ q?: string; dto?: string }> }) {
   await paginaSoloAdmin();
-  const q = ((await searchParams).q ?? '').trim();
+  const sp = await searchParams;
+  const q = (sp.q ?? '').trim();
+  const dtoTxt = (sp.dto ?? '').trim();
+  // Descuentos en %, encadenados: "35 10 18" o "35+10+18" (coma o punto decimal)
+  const descuentos = dtoTxt.split(/[\s+;/]+/).filter(Boolean).map(x => Number(x.replace(',', '.'))).filter(n => Number.isFinite(n) && n > 0 && n < 100);
   const admin = createAdminClient();
 
   let producto: any = null; let candidatos: any[] = []; let hist: any[] = [];
@@ -31,8 +35,15 @@ export default async function HistorialPrecio({ searchParams }: { searchParams: 
         <h1 className="text-2xl font-semibold">Historial de precios de un producto</h1>
         <a href="/admin/precios" className="text-sm text-brand-600 hover:underline">← Volver a Precios</a>
       </div>
-      <form className="flex gap-2">
-        <input name="q" defaultValue={q} className="input" placeholder="Código o nombre del producto" autoFocus />
+      <form className="flex flex-wrap items-end gap-2">
+        <div className="flex-1 min-w-[14rem]">
+          <label className="text-xs font-medium text-slate-500">Producto</label>
+          <input name="q" defaultValue={q} className="input" placeholder="Código o nombre del producto" autoFocus />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-500">Descuentos % (opcional)</label>
+          <input name="dto" defaultValue={dtoTxt} className="input w-48" placeholder="ej: 35 10 18" />
+        </div>
         <button className="btn-primary" type="submit">Buscar</button>
       </form>
 
@@ -41,7 +52,7 @@ export default async function HistorialPrecio({ searchParams }: { searchParams: 
         <div className="card text-sm space-y-1">
           <div className="text-slate-500">Elegí uno:</div>
           {candidatos.map(p => (
-            <div key={p.id}><a className="text-brand-600 hover:underline" href={`?q=${encodeURIComponent(p.sku)}`}><span className="font-mono">{p.sku}</span> — {p.nombre}</a></div>
+            <div key={p.id}><a className="text-brand-600 hover:underline" href={`?q=${encodeURIComponent(p.sku)}${dtoTxt ? `&dto=${encodeURIComponent(dtoTxt)}` : ''}`}><span className="font-mono">{p.sku}</span> — {p.nombre}</a></div>
           ))}
         </div>
       )}
@@ -56,6 +67,29 @@ export default async function HistorialPrecio({ searchParams }: { searchParams: 
               {producto.margen !== null && <> · Margen propio: {String(producto.margen).replace('.', ',')}</>}
             </div>
           </div>
+          {descuentos.length > 0 && (() => {
+            const lista = producto.precio_neto === null ? null : Number(producto.precio_neto);
+            const costo = producto.costo === null ? null : Number(producto.costo);
+            const final = lista === null ? null : descuentos.reduce((a, d) => a * (1 - d / 100), lista);
+            const mon = String(producto.moneda);
+            const pct = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + '%';
+            return (
+              <div className="card text-sm space-y-1">
+                <div className="font-semibold">Con descuentos {descuentos.map(d => pct(d)).join(' + ')} (encadenados)</div>
+                {final === null ? <div className="text-slate-500">El producto no tiene precio.</div> : (
+                  <>
+                    <div>Precio de lista {fmt(lista, mon)} → <b>{fmt(Math.round(final * 100) / 100, mon)}</b> <span className="text-slate-500">(descuento total {pct((1 - final / lista!) * 100)})</span></div>
+                    {costo === null || costo <= 0 ? <div className="text-slate-500">Sin costo cargado: no se puede calcular el markup.</div> : (
+                      <div>
+                        Costo {fmt(costo, mon)} · Markup: <b>×{(final / costo).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}</b>
+                        <span className="text-slate-500"> ({pct((final / costo - 1) * 100)} sobre el costo; {pct((1 - costo / final) * 100)} de margen sobre la venta)</span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
           <div className="card overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-slate-500"><tr><th className="py-2">Fecha</th><th>Motivo</th><th className="text-right">Antes</th><th className="text-right">Después</th><th className="pl-4">Detalle</th></tr></thead>
