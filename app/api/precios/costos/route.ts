@@ -88,6 +88,11 @@ export async function POST(req: Request) {
 
     if (!ok.length) return NextResponse.json({ error: 'No hay filas válidas para aplicar', errores: errores.slice(0, 100) }, { status: 400 });
 
+    const { data: lote, error: errLote } = await admin.from('aumentos')
+      .insert({ categoria_ids: [], skus: [], moneda: null, alcance_texto: `Carga de costos: ${ok.length} productos`, fecha, factor: 1, nota: 'costos', productos_afectados: ok.length, aplicado_por: actor.user.id })
+      .select('id').single();
+    if (errLote || !lote) throw errLote ?? new Error('No se pudo registrar la carga');
+
     const filasUp = ok.map(x => ({
       sku: x.p.sku, nombre: x.p.nombre, origen: x.p.origen, moneda: x.p.moneda, iva_pct: x.p.iva_pct,
       precio_neto: x.despues, costo: x.costo, costo_fecha: fecha, ...(x.margenPropio !== null ? { margen: x.margenPropio } : {}),
@@ -98,7 +103,7 @@ export async function POST(req: Request) {
     }
     const hist = ok.map(x => ({
       producto_id: x.p.id, sku: x.p.sku, precio_anterior: x.antes, precio_nuevo: x.despues, moneda: String(x.p.moneda), motivo: 'costo',
-      detalle: `Costo ${x.costo} × margen ${x.margen}${x.dto ? ` · dto. cant. ${x.dto}%` : ''}`, created_by: actor.user.id,
+      detalle: `Costo ${x.costo} × margen ${x.margen}${x.dto ? ` · dto. cant. ${x.dto}%` : ''}`, aumento_id: lote.id, created_by: actor.user.id,
     }));
     for (let i = 0; i < hist.length; i += 500) {
       const { error } = await admin.from('historial_precios').insert(hist.slice(i, i + 500));

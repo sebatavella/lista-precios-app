@@ -90,7 +90,7 @@ export default function PreciosManager({ categorias, aumentos }: { categorias: C
     router.refresh();
   }
   async function revertir(a: Aumento) {
-    if (!confirm(`Se van a devolver los precios anteriores de este aumento (×${fmtFactor(a.factor)}, ${a.productos_afectados} productos). Los productos cuyo precio cambió después no se tocan. ¿Continuar?`)) return;
+    if (!confirm(`Se van a devolver los precios anteriores de este aumento (${a.nota === 'costos' ? 'carga de costos' : '×' + fmtFactor(a.factor)}, ${a.productos_afectados} productos). Los productos cuyo precio cambió después no se tocan. ¿Continuar?`)) return;
     setCargando(true);
     const { ok, json } = await post({ accion: 'revertir', aumento_id: a.id });
     setCargando(false);
@@ -203,9 +203,9 @@ export default function PreciosManager({ categorias, aumentos }: { categorias: C
                 <tr key={a.id} className={`border-t border-slate-100 ${a.revertido_at ? 'text-slate-400' : ''}`}>
                   <td className="py-1.5 whitespace-nowrap">{fmtFecha(a.fecha)}</td>
                   <td className="text-xs max-w-md">{a.alcance_texto ?? ''}</td>
-                  <td className="text-right">×{fmtFactor(a.factor)}</td>
+                  <td className="text-right">{a.nota === 'costos' ? 'costos' : `×${fmtFactor(a.factor)}`}</td>
                   <td className="text-right">{a.productos_afectados}</td>
-                  <td className="text-xs">{a.nota ?? ''}</td>
+                  <td className="text-xs">{a.nota === 'costos' ? '' : a.nota ?? ''}</td>
                   <td className="text-right">{a.revertido_at ? <span className="text-xs">revertido</span> : <button className="text-red-600 hover:underline text-xs" disabled={cargando} onClick={() => revertir(a)}>Revertir</button>}</td>
                 </tr>
               ))}

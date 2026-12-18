@@ -132,7 +132,7 @@ async function traerTodosHistorial(admin: ReturnType<typeof createAdminClient>, 
   const todos: any[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await admin.from('historial_precios')
-      .select('id, producto_id, precio_anterior, precio_nuevo').eq('aumento_id', aumentoId).eq('motivo', 'aumento').order('id').range(from, from + 999);
+      .select('id, producto_id, precio_anterior, precio_nuevo').eq('aumento_id', aumentoId).in('motivo', ['aumento', 'costo']).order('id').range(from, from + 999);
     if (error) throw error;
     todos.push(...(data ?? []));
     if (!data || data.length < 1000) break;
