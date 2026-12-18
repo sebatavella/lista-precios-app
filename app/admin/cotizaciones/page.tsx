@@ -30,6 +30,7 @@ export default async function AdminCotizacionesPage({ searchParams }: { searchPa
     .or('es_eventual.eq.false,eventual_distribuidor_id.is.null')
     .order('created_at', { ascending: false });
   const cotizaciones = filtrarDocs(cotizacionesTodas ?? [], filtros);
+  const { data: vendedoresLista } = await admin.from('vendedores').select('id, nombre').is('distribuidor_id', null).order('nombre');
 
   return (
     <div className="space-y-4">
@@ -39,7 +40,7 @@ export default async function AdminCotizacionesPage({ searchParams }: { searchPa
       </div>
       <p className="text-sm text-slate-500">Presupuestos generados para clientes directos.</p>
 
-      <FiltrosDocumentos ruta="/admin/cotizaciones" valores={filtros} />
+      <FiltrosDocumentos ruta="/admin/cotizaciones" valores={filtros} vendedores={vendedoresLista ?? []} />
 
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">

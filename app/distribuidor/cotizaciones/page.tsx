@@ -40,12 +40,17 @@ export default async function DistribuidorCotizacionesPage({ searchParams }: { s
     : { data: [] as any[] };
   const cotizaciones = filtrarDocs(cotizacionesTodas ?? [], filtros);
   const pedidos = filtrarDocs(pedidosTodos ?? [], filtros);
-  const hayFiltros = !!(filtros.q || filtros.estado || filtros.desde || filtros.hasta);
+  const hayFiltros = !!(filtros.q || filtros.estado || filtros.desde || filtros.hasta || filtros.vendedor);
+  // Vendedores que figuran en los documentos visibles (el filtro solo aparece si hay más de uno)
+  const idsVend = [...new Set([...(cotizacionesTodas ?? []), ...(pedidosTodos ?? [])].map((d: any) => d.vendedor_id).filter(Boolean))] as string[];
+  const { data: vendedoresDocs } = idsVend.length > 1
+    ? await admin.from('vendedores').select('id, nombre').in('id', idsVend).order('nombre')
+    : { data: [] as { id: string; nombre: string }[] };
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
       <h1 className="text-2xl font-semibold">Cotizaciones de mis Clientes</h1>
-      <FiltrosDocumentos ruta="/distribuidor/cotizaciones" valores={filtros} />
+      <FiltrosDocumentos ruta="/distribuidor/cotizaciones" valores={filtros} vendedores={vendedoresDocs ?? []} />
       
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">

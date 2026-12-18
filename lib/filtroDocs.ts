@@ -1,5 +1,5 @@
 // Filtros de listados de pedidos y cotizaciones (se aplican sobre las filas ya traídas)
-export type FiltrosDocs = { q?: string; estado?: string; desde?: string; hasta?: string };
+export type FiltrosDocs = { q?: string; estado?: string; desde?: string; hasta?: string; vendedor?: string };
 
 export const ESTADOS_DOCS: [string, string][] = [
   ['', 'Todos'],
@@ -32,6 +32,7 @@ export function filtrarDocs<T extends Record<string, any>>(lista: T[], f: Filtro
   const q = sinAcentos((f.q ?? '').trim().replace(/^#/, ''));
   return lista.filter(p => {
     if (f.estado && p.estado !== f.estado) return false;
+    if (f.vendedor === 'ninguno' ? !!p.vendedor_id : (f.vendedor && p.vendedor_id !== f.vendedor)) return false;
     const dia = String(p.created_at ?? '').slice(0, 10);
     if (f.desde && dia < f.desde) return false;
     if (f.hasta && dia > f.hasta) return false;
