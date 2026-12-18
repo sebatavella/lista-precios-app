@@ -6,9 +6,9 @@ export const dynamic = 'force-dynamic';
 const fmt = (n: number | null, m: string) => n === null ? '—' : (m === 'USD' ? 'USD ' : '$ ') + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MOTIVOS: Record<string, string> = { aumento: 'Aumento', costo: 'Carga de costo', 'reversión': 'Reversión' };
 
-export default async function HistorialPrecio({ searchParams }: { searchParams: { q?: string } }) {
+export default async function HistorialPrecio({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await paginaSoloAdmin();
-  const q = (searchParams.q ?? '').trim();
+  const q = ((await searchParams).q ?? '').trim();
   const admin = createAdminClient();
 
   let producto: any = null; let candidatos: any[] = []; let hist: any[] = [];
