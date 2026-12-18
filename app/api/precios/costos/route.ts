@@ -69,13 +69,18 @@ export async function POST(req: Request) {
       if (!Number.isFinite(costo) || costo <= 0) { errores.push({ sku, error: 'Costo inválido' }); continue; }
       const mon = String(f.moneda ?? '').trim().toUpperCase();
       if (mon && (mon === 'USD' || mon === 'ARS') && mon !== String(p.moneda)) { errores.push({ sku, error: `El producto está en ${p.moneda} y el archivo dice ${mon}` }); continue; }
-      const mFila = f.margen === undefined || f.margen === null || f.margen === '' ? null : parseNumeroAR(f.margen);
+      const dto = dtos.get(p.id) ?? 0;
+      if (dto >= 100) { errores.push({ sku, error: 'Descuento máximo inválido' }); continue; }
+      let mFila = f.margen === undefined || f.margen === null || f.margen === '' ? null : parseNumeroAR(f.margen);
+      // Sin margen pero con precio actual: el margen sale de ese precio (carga inicial)
+      if (mFila === null) {
+        const pr = f.precio === undefined || f.precio === null || f.precio === '' ? NaN : parseNumeroAR(f.precio);
+        if (Number.isFinite(pr) && pr > 0) mFila = Math.round(((pr * cadena.reduce((a, c) => a * c, 1) * (1 - dto / 100)) / costo) * 1000) / 1000;
+      }
       if (mFila !== null && (!Number.isFinite(mFila) || mFila <= 0 || mFila > 20)) { errores.push({ sku, error: 'Margen inválido' }); continue; }
       const margenPropio = mFila ?? (p.margen !== null && p.margen !== undefined ? Number(p.margen) : null);
       const margen = margenPropio ?? margenDeCategoria(cats, p.categoria_id);
       if (margen === null) { errores.push({ sku, error: 'Sin margen: cargalo en la categoría o en la columna margen' }); continue; }
-      const dto = dtos.get(p.id) ?? 0;
-      if (dto >= 100) { errores.push({ sku, error: 'Descuento máximo inválido' }); continue; }
       ok.push({ p, costo, margen, margenPropio: mFila, dto, antes: p.precio_neto === null ? null : Number(p.precio_neto), despues: calcularLista(costo, margen, cadena, dto) });
     }
 

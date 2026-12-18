@@ -65,6 +65,7 @@ export default function CostosPanel({ categorias, cadena }: { categorias: Cat[];
             else if (['costo', 'costos'].includes(n)) o.costo = r[k];
             else if (n === 'moneda') o.moneda = r[k];
             else if (n === 'margen') o.margen = r[k];
+            else if (n === 'precio' || n === 'precioactual') o.precio = r[k];
           }
           return o;
         }).filter(o => o.sku !== undefined && o.sku !== null && String(o.sku).trim() !== '');
@@ -134,7 +135,7 @@ export default function CostosPanel({ categorias, cadena }: { categorias: Cat[];
 
       <div className="card space-y-3">
         <h3 className="font-semibold">Cargar costos</h3>
-        <p className="text-sm text-slate-600">Excel con columnas <b>codigo</b> y <b>costo</b> (opcional: <b>margen</b> para un producto puntual). Cada precio se recalcula desde el costo y los aumentos anteriores de ese producto dejan de contar.</p>
+        <p className="text-sm text-slate-600">Excel con columnas <b>codigo</b> y <b>costo</b> (opcional: <b>margen</b> para un producto puntual, o <b>precio</b> actual para que el margen salga de ese precio). Cada precio se recalcula desde el costo y los aumentos anteriores de ese producto dejan de contar.</p>
         <div className="flex flex-wrap items-center gap-3">
           <input type="file" accept=".xlsx,.xls,.csv" className="input" onChange={onFile} />
           <button className="text-sm text-brand-600 hover:underline" onClick={modelo}>Descargar modelo</button>
