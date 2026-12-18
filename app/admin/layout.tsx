@@ -11,6 +11,7 @@ const links: [string, string][] = [
   ['Inicio', '/admin'],
   ['Productos', '/admin/productos'],
   ['Importar', '/admin/productos/importar'],
+  ['Precios', '/admin/precios'],
   ['Subir Fotos', '/admin/productos/fotos'],
   ['Categorías', '/admin/categorias'],
   ['Fotos de categorías', '/admin/categorias/fotos'],
@@ -35,7 +36,7 @@ const links: [string, string][] = [
 const INGENIERIA = ['/admin/codificador', '/admin/productos/fotos', '/admin/catalogos-tecnicos', '/admin/catalogos'];
 
 // Secciones que el supervisor no ve (precios, descuentos, reglas)
-const SOLO_ADMIN = ['/admin/productos', '/admin/productos/importar', '/admin/reglas', '/admin/versiones', '/admin/solicitudes'];
+const SOLO_ADMIN = ['/admin/productos', '/admin/productos/importar', '/admin/precios', '/admin/reglas', '/admin/versiones', '/admin/solicitudes'];
 const esSoloAdmin = (ruta: string) =>
   SOLO_ADMIN.some(r => ruta === r || ruta.startsWith(r + '/')) && !ruta.startsWith('/admin/productos/fotos');
 
