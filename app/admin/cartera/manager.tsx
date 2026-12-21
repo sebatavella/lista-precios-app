@@ -5,7 +5,7 @@ import { TIPOS_EVENTUAL } from '@/lib/tiposEventual';
 type Vendedor = { id: string; nombre: string; activo: boolean };
 type Usuario = { id: string; email: string; nombre: string | null; rol: string; cuenta_id: string | null };
 type Cuenta = {
-  id: string; nombre: string; razon_social: string | null; codigo_bejerman: string | null; cuit: string | null;
+  id: string; nombre: string; razon_social: string | null; codigo_bejerman: string | null; codigo_prueba: string | null; cuit: string | null;
   direccion: string | null; localidad: string | null; provincia: string | null; zona: string | null;
   telefono: string | null; email: string | null; contacto: string | null; segmento: string | null;
   vendedor_id: string | null; vendedor_nombre: string | null; tipo_eventual: string | null; descuento_pct: number | null;
@@ -81,13 +81,14 @@ function BejermanFicha({ cuentaId }: { cuentaId: string }) {
 }
 
 const VACIA = {
-  id: '', nombre: '', razon_social: '', codigo_bejerman: '', cuit: '', direccion: '', localidad: '', provincia: '',
+  id: '', nombre: '', razon_social: '', codigo_bejerman: '', codigo_prueba: '', cuit: '', direccion: '', localidad: '', provincia: '',
   zona: '', telefono: '', email: '', contacto: '', segmento: '', vendedor_id: '', tipo_eventual: '', descuento_pct: '' as any,
   activo: true, observaciones: '',
 };
 
 const CAMPOS: Array<[keyof typeof VACIA, string]> = [
-  ['nombre', 'Nombre (como lo conocen)'], ['razon_social', 'Razón social'], ['codigo_bejerman', 'Código Bejerman'],
+  ['nombre', 'Nombre (como lo conocen)'], ['razon_social', 'Razón social'], ['codigo_bejerman', 'Código Bejerman (Hydrom)'],
+  ['codigo_prueba', 'Código en Prueba'],
   ['cuit', 'CUIT'], ['segmento', 'Segmento (OEM, DIST, CLIFI...)'], ['direccion', 'Dirección'],
   ['localidad', 'Localidad'], ['provincia', 'Provincia'], ['zona', 'Zona'],
   ['telefono', 'Teléfono'], ['email', 'Email'], ['contacto', 'Contacto'],
@@ -121,7 +122,7 @@ export default function CarteraManager({ vendedores, usuarios }: { vendedores: V
     return cuentas.filter(c =>
       (verInactivas || c.activo) &&
       (!filtroVend || (filtroVend === 'ninguno' ? !c.vendedor_id : c.vendedor_id === filtroVend)) &&
-      (!q || [c.nombre, c.razon_social, c.codigo_bejerman, c.cuit, c.localidad, c.zona]
+      (!q || [c.nombre, c.razon_social, c.codigo_bejerman, c.codigo_prueba, c.cuit, c.localidad, c.zona]
         .some(x => String(x ?? '').toLowerCase().includes(q))));
   }, [cuentas, busca, filtroVend, verInactivas]);
 

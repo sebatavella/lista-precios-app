@@ -57,7 +57,7 @@ export async function GET() {
   return NextResponse.json({ cuentas, bejermanActualizado: sync?.generado ?? null });
 }
 
-const CAMPOS_TEXTO = ['nombre', 'razon_social', 'codigo_bejerman', 'cuit', 'direccion', 'localidad', 'provincia',
+const CAMPOS_TEXTO = ['nombre', 'razon_social', 'codigo_bejerman', 'codigo_prueba', 'cuit', 'direccion', 'localidad', 'provincia',
   'zona', 'telefono', 'email', 'contacto', 'segmento', 'observaciones'] as const;
 
 export async function POST(req: Request) {
@@ -73,6 +73,7 @@ export async function POST(req: Request) {
   }
   if (!fila.nombre) return NextResponse.json({ error: 'Falta el nombre' }, { status: 400 });
   if (fila.codigo_bejerman) fila.codigo_bejerman = String(fila.codigo_bejerman).toUpperCase();
+  if (fila.codigo_prueba) fila.codigo_prueba = String(fila.codigo_prueba).toUpperCase();
 
   const admin = createAdminClient();
   fila.vendedor_id = null;
