@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getActor, puedeActuarSobreCliente } from '@/lib/authz';
+import { cuentaParaActor } from '@/lib/cartera';
 
 // Cálculo en vivo para el carrito. Según para quién se prepara el documento:
 //  - sin cliente_id ni eventual_pct: con los descuentos del propio usuario (pedido a Hydrom)
@@ -10,12 +11,17 @@ export async function POST(req: Request) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
 
-  const { items, cliente_id, eventual_pct, eventual_hydrom } = await req.json();
+  const { items, cliente_id, eventual_pct, eventual_hydrom, cuenta_id } = await req.json();
   if (!Array.isArray(items) || items.length === 0)
     return NextResponse.json({ error: 'Sin items' }, { status: 400 });
 
   let clienteCalc = actor.user.id;
-  if (cliente_id) {
+  // Ficha de la cartera con usuario vinculado: con los descuentos de ese usuario
+  if (cuenta_id) {
+    const cs = await cuentaParaActor(actor, cuenta_id);
+    if (!cs) return NextResponse.json({ error: 'Cliente de cartera no encontrado' }, { status: 404 });
+    if (cs.clienteId) clienteCalc = cs.clienteId;
+  } else if (cliente_id) {
     if (!(await puedeActuarSobreCliente(actor, cliente_id)))
       return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
     clienteCalc = cliente_id;

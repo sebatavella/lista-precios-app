@@ -52,7 +52,11 @@ export default function CarritoPage() {
   const [clientes, setClientes] = useState<any[]>([]);
   const [modalCotizar, setModalCotizar] = useState(false);
   const [clienteSeleccionado, setClienteSeleccionado] = useState<string>('');
-  const [modo, setModo] = useState<'existente' | 'eventual'>('existente');
+  const [modo, setModo] = useState<'existente' | 'eventual' | 'cartera'>('existente');
+  // Cartera de clientes (fichas): vendedores de Hydrom y staff
+  const [cuentas, setCuentas] = useState<any[]>([]);
+  const [cuentaId, setCuentaId] = useState('');
+  const [buscaCuenta, setBuscaCuenta] = useState('');
   const [eventual, setEventual] = useState({ nombre: '', contacto: '', descuento_pct: 0, tipo: 'final' });
   const [perfil, setPerfil] = useState<any>(null);
   // Vendedores de Hydrom: pueden cargar el pedido a nombre de un cliente o de un eventual (va al backoffice)
@@ -82,6 +86,10 @@ export default function CarritoPage() {
             const j = await r.json();
             setClientes(j.clientes ?? []);
             setPuedeCargar(j.puedeCargarPedidos === true);
+            if (j.puedeCargarPedidos === true) {
+              const rc = await fetch('/api/cartera');
+              if (rc.ok) setCuentas((await rc.json()).cuentas ?? []);
+            }
           }
         }
       }
@@ -95,8 +103,13 @@ export default function CarritoPage() {
   //    (mientras no haya elegido a nadie no se muestra ningún descuento)
   const [calculos, setCalculos] = useState<Record<string, ResultadoCalculo>>({});
   const [sugerencias, setSugerencias] = useState<Record<string, any[]>>({});
+  const cuentaElegida = cuentas.find(c => c.id === cuentaId);
+  const cuentaConUsuario = !!cuentaElegida?.usuarios?.some((u: any) => u.activo);
   const destino: Record<string, any> | 'ninguno' = !modalCotizar ? {}
     : modo === 'existente' ? (clienteSeleccionado ? { cliente_id: clienteSeleccionado } : 'ninguno')
+    : modo === 'cartera' ? (!cuentaElegida ? 'ninguno'
+      : cuentaConUsuario ? { cuenta_id: cuentaId }
+      : { cuenta_id: cuentaId, eventual_pct: Number(eventual.descuento_pct) || 0, eventual_hydrom: true })
     : { eventual_pct: Number(eventual.descuento_pct) || 0, ...(puedeCargar ? { eventual_hydrom: true } : {}) };
   const destinoKey = JSON.stringify(destino);
   useEffect(() => {
@@ -142,9 +155,19 @@ export default function CarritoPage() {
     } catch (e) { alert('Error de conexión'); setLoading(false); }
   }
 
+  const modoInicial = () => puedeCargar && cuentas.length > 0 ? 'cartera' : clientes.length === 0 ? 'eventual' : 'existente';
+
+  function elegirCuenta(id: string) {
+    setCuentaId(id);
+    const c = cuentas.find(x => x.id === id);
+    const tipo = TIPOS_EVENTUAL.find(t => t.id === c?.tipo_eventual) ?? TIPOS_EVENTUAL[0];
+    const pct = c?.tipo_eventual && c?.descuento_pct != null ? Number(c.descuento_pct) : tipo.pcts[0];
+    setEventual(e => ({ ...e, tipo: tipo.id, descuento_pct: pct, contacto: '' }));
+  }
+
   function abrirModalCotizar() {
     if (perfil?.rol === 'vendedor' || perfil?.rol === 'distribuidor' || perfil?.rol === 'admin' || perfil?.rol === 'supervisor') {
-      setModo(clientes.length === 0 ? 'eventual' : 'existente');
+      setModo(modoInicial());
       setModalCotizar(true);
     } else {
       generarCotizacion();
@@ -153,7 +176,7 @@ export default function CarritoPage() {
 
   function abrirModalPedido() {
     setAccionModal('pedido');
-    setModo(clientes.length === 0 ? 'eventual' : 'existente');
+    setModo(modoInicial());
     setModalCotizar(true);
   }
 
@@ -163,7 +186,10 @@ export default function CarritoPage() {
     const esPedido = accionModal === 'pedido';
     
     const payload: any = { items, tipo_documento: esPedido ? 'pedido' : 'cotizacion' };
-    if (modo === 'eventual') {
+    if (modo === 'cartera') {
+      payload.cuenta_id = cuentaId;
+      if (!cuentaConUsuario) payload.eventual = { tipo: eventual.tipo, descuento_pct: eventual.descuento_pct, contacto: eventual.contacto };
+    } else if (modo === 'eventual') {
       payload.eventual = {
         nombre: eventual.nombre,
         contacto: eventual.contacto,
@@ -364,18 +390,74 @@ export default function CarritoPage() {
           <div className="bg-white rounded-lg p-6 w-full max-w-md space-y-4 shadow-xl">
             <h2 className="text-lg font-semibold">{accionModal === 'pedido' ? '¿Para quién es el pedido?' : '¿Para quién cotizás?'}</h2>
 
-            {!esStaffUi && <div className="flex gap-2 text-sm">
+            {(!esStaffUi || cuentas.length > 0) && <div className="flex gap-2 text-sm">
+              {puedeCargar && cuentas.length > 0 && <button type="button" onClick={() => setModo('cartera')}
+                className={`flex-1 py-2 rounded border ${modo === 'cartera' ? 'bg-brand text-white border-brand' : 'bg-white'}`}>
+                Cartera
+              </button>}
               <button type="button" onClick={() => setModo('existente')}
                 className={`flex-1 py-2 rounded border ${modo === 'existente' ? 'bg-brand text-white border-brand' : 'bg-white'}`}>
-                Cliente existente
+                {puedeCargar ? 'Con usuario' : 'Cliente existente'}
               </button>
-              <button type="button" onClick={() => setModo('eventual')}
+              {!esStaffUi && <button type="button" onClick={() => setModo('eventual')}
                 className={`flex-1 py-2 rounded border ${modo === 'eventual' ? 'bg-brand text-white border-brand' : 'bg-white'}`}>
                 Cliente eventual
-              </button>
+              </button>}
             </div>}
 
-            {modo === 'existente' ? (
+            {modo === 'cartera' ? (() => {
+              const q = buscaCuenta.trim().toLowerCase();
+              const filtradas = cuentas.filter(c => !q || [c.nombre, c.razon_social, c.codigo_bejerman, c.localidad, c.zona]
+                .some((x: any) => String(x ?? '').toLowerCase().includes(q))).slice(0, 200);
+              const tipo = TIPOS_EVENTUAL.find(t => t.id === eventual.tipo) ?? TIPOS_EVENTUAL[0];
+              return (
+                <div className="space-y-3">
+                  <input className="input" placeholder="Buscar por nombre, código, localidad o zona" value={buscaCuenta}
+                         onChange={e => setBuscaCuenta(e.target.value)} />
+                  <select className="input" size={6} value={cuentaId} onChange={e => elegirCuenta(e.target.value)}>
+                    {filtradas.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre}{c.localidad ? ` · ${c.localidad}` : ''}{c.codigo_bejerman ? ` · ${c.codigo_bejerman}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {filtradas.length === 0 && <p className="text-xs text-slate-500">No hay clientes de cartera con esa búsqueda.</p>}
+                  {cuentaElegida && (cuentaConUsuario ? (
+                    <p className="text-xs text-slate-500">Tiene usuario en la lista: se aplican sus descuentos.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      <div>
+                        <label className="text-sm font-medium">Tipo de cliente</label>
+                        <select className="input" value={tipo.id}
+                                onChange={e => { const t = TIPOS_EVENTUAL.find(x => x.id === e.target.value)!; setEventual({ ...eventual, tipo: t.id, descuento_pct: t.pcts[0] }); }}>
+                          {TIPOS_EVENTUAL.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium">Descuento</label>
+                        <div className="flex gap-2">
+                          {tipo.pcts.map(pc => (
+                            <button key={pc} type="button" onClick={() => setEventual({ ...eventual, descuento_pct: pc })}
+                              className={`flex-1 py-2 rounded border text-sm ${Number(eventual.descuento_pct) === pc ? 'bg-brand text-white border-brand' : 'bg-white'}`}>{pc}%</button>
+                          ))}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">
+                          {cuentaElegida.tipo_eventual ? 'Propuesto por la ficha del cliente. ' : ''}Sin descuentos por cantidad.
+                        </p>
+                      </div>
+                      {accionModal === 'pedido' && (
+                        <div>
+                          <label className="text-sm font-medium">Mail para la confirmación (opcional)</label>
+                          <input className="input" placeholder={cuentaElegida.email || 'email del cliente'} value={eventual.contacto}
+                                 onChange={e => setEventual({ ...eventual, contacto: e.target.value })} />
+                          <p className="text-xs text-slate-500 mt-1">Si lo completás, le enviamos la confirmación del pedido.</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })() : modo === 'existente' ? (
               <>
                 <select
                   className="input"
@@ -442,7 +524,7 @@ export default function CarritoPage() {
             {Object.keys(calculos).length > 0 && (
               <div className="border rounded p-3 space-y-2 bg-slate-50">
                 <div className="text-xs font-medium text-slate-600">
-                  Descuentos de {modo === 'existente'
+                  Descuentos de {modo === 'cartera' ? (cuentaElegida?.nombre || 'este cliente') : modo === 'existente'
                     ? (clientes.find(c => c.id === clienteSeleccionado)?.profiles?.nombre || 'este cliente')
                     : (eventual.nombre.trim() || 'el cliente eventual')}
                 </div>
@@ -459,7 +541,7 @@ export default function CarritoPage() {
               <button onClick={() => { setModalCotizar(false); setAccionModal('cotizacion'); }} className="btn-ghost">Cancelar</button>
               <button 
                 onClick={generarCotizacion} 
-                disabled={(modo === 'existente' ? !clienteSeleccionado : !eventual.nombre.trim()) || cotizando} 
+                disabled={(modo === 'cartera' ? !cuentaElegida : modo === 'existente' ? !clienteSeleccionado : !eventual.nombre.trim()) || cotizando} 
                 className="btn-primary"
               >
                 {cotizando ? 'Generando...' : accionModal === 'pedido' ? 'Confirmar pedido' : 'Generar Cotización'}

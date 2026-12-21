@@ -7,6 +7,7 @@ import { enviarMail, esc, APP_URL } from '@/lib/mail';
 import { TIPOS_EVENTUAL } from '@/lib/tiposEventual';
 import { linkWhatsApp } from '@/lib/whatsapp';
 import type { ResultadoCalculo } from '@/lib/types';
+import { cuentaParaActor } from '@/lib/cartera';
 
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -15,7 +16,7 @@ export async function POST(req: Request) {
   if (!actor) return NextResponse.json({ error: 'No auth' }, { status: 401 });
   const user = actor.user;
 
-  const { items, notas, tipo_documento, cliente_id, eventual, a_nombre_distribuidor } = await req.json();
+  const { items, notas, tipo_documento, cliente_id, eventual, a_nombre_distribuidor, cuenta_id } = await req.json();
   
   if (!Array.isArray(items) || items.length === 0)
     return NextResponse.json({ error: 'Sin items' }, { status: 400 });
@@ -27,17 +28,27 @@ export async function POST(req: Request) {
   const alcActor = await alcanceVendedor(actor);
   const hydromActor = esStaff(actor) || (!!alcActor && alcActor.distribuidorId === null);
 
+  // Ficha de la cartera: si tiene un usuario de la lista se usa ese cliente (con sus descuentos);
+  // si no, se cotiza como un eventual de Hydrom con el tipo y el descuento de la ficha.
+  const cuentaSel = cuenta_id ? await cuentaParaActor(actor, cuenta_id) : null;
+  if (cuenta_id && !cuentaSel) return NextResponse.json({ error: 'Cliente de cartera no encontrado' }, { status: 404 });
+  const cuentaSinUsuario = !!cuentaSel && !cuentaSel.clienteId;
+
   // Cliente eventual (sin usuario): solo cotizaciones, solo distribuidor o su equipo,
   // con nombre y descuento escritos a mano (sin superar el descuento del distribuidor).
   let ev: { nombre: string; contacto: string | null; pct: number; distribuidorId: string | null; fichaId: string | null; hydrom: boolean; tipo: string | null } | null = null;
-  if (eventual) {
+  if ((eventual && !cuentaSel) || cuentaSinUsuario) {
+    const evIn = eventual ?? {};
     if (!esCotizacion && !hydromActor)
       return NextResponse.json({ error: 'Los clientes eventuales solo admiten cotizaciones' }, { status: 400 });
 
     let distribuidorId: string | null = null;
     let fichaId: string | null = null;
     let esHydrom = false;
-    if (actor.rol === 'distribuidor' && actor.activo) {
+    if (cuentaSinUsuario) {
+      fichaId = alcActor?.fichaId ?? null;
+      esHydrom = true;
+    } else if (actor.rol === 'distribuidor' && actor.activo) {
       distribuidorId = user.id;
     } else if (alcActor) {
       distribuidorId = alcActor.distribuidorId;
@@ -48,21 +59,22 @@ export async function POST(req: Request) {
     }
     if (!distribuidorId && !esHydrom) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
-    const nombre = String(eventual.nombre ?? '').trim().slice(0, 120);
+    const cta = cuentaSel?.cuenta;
+    const nombre = cta ? cta.nombre : String(evIn.nombre ?? '').trim().slice(0, 120);
     if (!nombre) return NextResponse.json({ error: 'Falta el nombre del cliente' }, { status: 400 });
-    const contacto = String(eventual.contacto ?? '').trim().slice(0, 160) || null;
+    const contacto = String(evIn.contacto ?? '').trim().slice(0, 160) || (cta ? cta.telefono : null) || null;  // a una ficha solo se le manda mail si el vendedor lo escribe
     // Eventual de Hydrom: se elige un tipo de cliente y uno de sus descuentos (sin descuentos por cantidad)
     let pct = 0;
     let tipoEv: string | null = null;
     if (esHydrom) {
-      const tipo = TIPOS_EVENTUAL.find(t => t.id === String(eventual.tipo ?? ''));
-      const elegido = Number(eventual.descuento_pct);
+      const tipo = TIPOS_EVENTUAL.find(t => t.id === String(evIn.tipo ?? cta?.tipo_eventual ?? ''));
+      const elegido = Number(evIn.descuento_pct ?? cta?.descuento_pct);
       if (!tipo || !(tipo.pcts as readonly number[]).includes(elegido))
         return NextResponse.json({ error: 'Elegí el tipo de cliente y uno de sus descuentos' }, { status: 400 });
       pct = elegido;
       tipoEv = tipo.nombre;
     } else {
-      pct = Number(eventual.descuento_pct ?? 0);
+      pct = Number(evIn.descuento_pct ?? 0);
       if (!Number.isFinite(pct) || pct < 0 || pct > 100)
         return NextResponse.json({ error: 'Descuento inválido' }, { status: 400 });
 
@@ -76,7 +88,8 @@ export async function POST(req: Request) {
   }
 
   // ¿Pedido cargado por un vendedor de Hydrom a nombre de otro? -> pasa por el backoffice
-  const terceroHydrom = !esCotizacion && hydromActor && (!!ev || (!!cliente_id && cliente_id !== user.id));
+  const clienteCuenta = cuentaSel?.clienteId ?? null;
+  const terceroHydrom = !esCotizacion && hydromActor && (!!ev || (!!cliente_id && cliente_id !== user.id) || (!!clienteCuenta && clienteCuenta !== user.id));
   let backofficeId: string | null = null;
   let backofficeNombre: string | null = null;
   let vendedorNombre = '';
@@ -96,10 +109,11 @@ export async function POST(req: Request) {
   // El administrador adicional de un distribuidor puede pedir a Hydrom a nombre del distribuidor (con sus precios)
   const distDelAdmin = a_nombre_distribuidor === true && !ev && !!alcActor?.adminEmpresa && !!alcActor.distribuidorId && actor.activo
     ? alcActor.distribuidorId : null;
-  const clienteFinalId = ev ? user.id : (distDelAdmin ?? (cliente_id || user.id));
+  const clienteFinalId = ev ? user.id : (clienteCuenta ?? distDelAdmin ?? (cliente_id || user.id));
 
   // Solo puede cotizar/pedir para sí mismo o para clientes de su red o equipo
-  if (!distDelAdmin && !(await puedeActuarSobreCliente(actor, clienteFinalId)))
+  // (una ficha de la cartera ya se validó contra la cartera del vendedor)
+  if (!distDelAdmin && !clienteCuenta && !(await puedeActuarSobreCliente(actor, clienteFinalId)))
     return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
 
   // 1. Traer cliente, vendedor y su teléfono
@@ -190,7 +204,8 @@ export async function POST(req: Request) {
     // Insertar el pedido/cotización
     const { data: pedido, error: errPed } = await admin.from('pedidos').insert({
       cliente_id: clienteFinalId,
-      vendedor_id: ev ? ev.fichaId : cliente.vendedor_id,
+      vendedor_id: ev ? (cuentaSel?.cuenta.vendedor_id ?? ev.fichaId) : (cuentaSel?.cuenta.vendedor_id ?? cliente.vendedor_id),
+      cuenta_id: cuentaSel?.cuenta.id ?? null,
       moneda: m,
       estado: esCotizacion ? 'borrador' : terceroHydrom ? 'confirmado_vendedor' : 'pendiente',
       derivado_a: terceroHydrom ? backofficeId : null,
@@ -201,7 +216,7 @@ export async function POST(req: Request) {
       subtotal_neto_final: c.subtotal_neto_final,
       iva_monto: c.iva_monto,
       total: c.total,
-      notas: ev?.tipo ? [`Cliente eventual: ${ev.tipo}`, notas].filter(Boolean).join(' · ') : (notas ?? null),
+      notas: ev?.tipo ? [`${cuentaSel ? 'Cliente de cartera' : 'Cliente eventual'}: ${ev.tipo}`, notas].filter(Boolean).join(' · ') : (notas ?? null),
       version_lista: versionActual,
       fecha_vencimiento: fechaVencimiento,
       creado_por: user.id, // quién lo creó
