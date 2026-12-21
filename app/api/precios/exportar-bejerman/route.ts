@@ -11,7 +11,9 @@ export async function GET(req: Request) {
   if (!actor) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
   if (!esAdmin(actor)) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
 
-  const usd = new URL(req.url).searchParams.get('moneda') === 'USD';
+  const params = new URL(req.url).searchParams;
+  const usd = params.get('moneda') === 'USD';
+  const csv = params.get('formato') === 'csv';
   const admin = createAdminClient();
   const prods = await traerTodos(admin, 'productos', 'sku, moneda, precio_neto, activo', 'sku');
 
@@ -26,6 +28,18 @@ export async function GET(req: Request) {
     const codigo = `       ${digitos[0]}.${digitos.slice(1, 4)}.${digitos.slice(4, 7)}.${digitos.slice(7)}`;
     const corto = String(Number(digitos));
     filas.push([codigo, Number(p.precio_neto), usd ? `${corto},0000` : Number(corto)]);
+  }
+
+  if (csv) {
+    // CSV con BOM, campos entre comillas (el código conserva los espacios) y punto decimal
+    const lineas = filas.map((f, i) => i === 0 ? f.map(x => `"${x}"`).join(',') : `"${f[0]}",${f[1]},"${f[2]}"`);
+    return new NextResponse('\uFEFF' + lineas.join('\r\n') + '\r\n', {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="bejerman_${usd ? 'dolares' : 'pesos'}_${new Date().toISOString().slice(0, 10)}.csv"`,
+        'X-Omitidos': String(omitidos),
+      },
+    });
   }
 
   const ws = XLSX.utils.aoa_to_sheet(filas);

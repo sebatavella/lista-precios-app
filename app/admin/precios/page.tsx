@@ -37,6 +37,8 @@ export default async function PreciosPage() {
         <div className="flex gap-2">
           <a className="btn-primary" href="/api/precios/exportar-bejerman?moneda=ARS">Descargar pesos</a>
           <a className="btn-primary" href="/api/precios/exportar-bejerman?moneda=USD">Descargar dólares</a>
+          <a className="btn-ghost" href="/api/precios/exportar-bejerman?moneda=ARS&formato=csv">Pesos (CSV)</a>
+          <a className="btn-ghost" href="/api/precios/exportar-bejerman?moneda=USD&formato=csv">Dólares (CSV)</a>
         </div>
       </div>
       <PreciosManager categorias={categorias} aumentos={aumentos as any} />
