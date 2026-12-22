@@ -13,3 +13,4 @@
 # Bejerman: archivos generados y exportaciones de precios
 scripts/bejerman/salida/
 scripts/bejerman/*.csv
+scripts/bejerman/*.xlsx
