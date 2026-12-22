@@ -1,4 +1,4 @@
-<#
+﻿<#
   Compara los precios de la app (archivo CSV de "Archivos para Bejerman") contra una lista de precios
   de Bejerman (tabla ListaPrec). SOLO LEE: no modifica nada en la base.
 

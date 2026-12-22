@@ -10,3 +10,6 @@
 
 # Sistema
 .DS_Store
+# Bejerman: archivos generados y exportaciones de precios
+scripts/bejerman/salida/
+scripts/bejerman/*.csv
