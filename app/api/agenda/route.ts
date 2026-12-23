@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { vendedorDelActor, puedeVerVendedor } from '@/lib/cartera';
 import { lunesDe, sumarDias } from '@/lib/gestiones';
 import { hoyArgentina } from '@/lib/suplencias';
+import { saludCartera } from '@/lib/salud';
 
 const normZona = (z: string | null | undefined) => String(z ?? '').trim().toLowerCase();
 
@@ -59,15 +60,31 @@ export async function GET(req: Request) {
     return 'pendiente';
   };
   const fila = (c: any, desde: string, hasta: string) => ({
-    ...c, estado: estado(c.id, desde, hasta),
+    ...c, estado: estado(c.id, desde, hasta), salud: salud.get(c.id) ?? null,
     ultima_gestion: (ultima.get(c.id) as any)?.ultima_gestion ?? null,
     ultima_visita: (ultima.get(c.id) as any)?.ultima_visita ?? null,
   });
-  const orden = (a: any, b: any) => String(a.ultima_gestion ?? '').localeCompare(String(b.ultima_gestion ?? ''));
+  // Mejoras de CRM: categoría ABC, atraso según la frecuencia de contacto y clientes que se enfrían
+  const salud = await saludCartera();
+  const rangoCat: Record<string, number> = { A: 0, B: 1, C: 2 };
+  const orden = (a: any, b: any) => (b.salud?.atraso ?? 0) - (a.salud?.atraso ?? 0)
+    || (rangoCat[a.salud?.categoria] ?? 3) - (rangoCat[b.salud?.categoria] ?? 3)
+    || String(a.ultima_gestion ?? '').localeCompare(String(b.ultima_gestion ?? ''));
   const clientes = deRuta.map(c => fila(c, lunes, domingo)).sort(orden);
   // De la ruta anterior: los que no se visitaron ni se contactaron (ni esa semana ni después) -> contactar por teléfono o mail
   const sinContacto = deRutaAnt.map(c => fila(c, lunesAnt, domingo))
     .filter(c => c.estado === 'pendiente' || c.estado === 'intentado').sort(orden);
+
+  // Fuera de la ruta: A y B atrasados (contactar por teléfono o mail) y clientes que se enfrían
+  const enRuta = new Set([...clientes, ...sinContacto].map(c => c.id));
+  const resto = (cuentas ?? []).filter(c => !enRuta.has(c.id))
+    .map(c => ({ ...c, salud: salud.get(c.id) ?? null, ultima_gestion: null as string | null }));
+  const atrasados = resto.filter(c => c.salud && c.salud.categoria !== 'C' && c.salud.atraso > 0)
+    .sort((a, b) => (rangoCat[a.salud!.categoria] - rangoCat[b.salud!.categoria]) || (b.salud!.atraso - a.salud!.atraso)).slice(0, 40)
+    .map(c => ({ ...c, ultima_gestion: c.salud?.ultimo_contacto ?? null }));
+  const enfriando = (cuentas ?? []).map(c => ({ ...c, salud: salud.get(c.id) ?? null }))
+    .filter(c => c.salud?.enfriando)
+    .sort((a, b) => (rangoCat[a.salud!.categoria] - rangoCat[b.salud!.categoria]) || (b.salud!.enfriando!.dias_sin_compra - a.salud!.enfriando!.dias_sin_compra));
 
   const { data: acc } = await admin.from('acciones')
     .select('id, cuenta_id, cliente_texto, tipo, titulo, detalle, fecha_objetivo, prioridad, origen, created_at, cuentas(nombre, localidad)')
@@ -85,6 +102,6 @@ export async function GET(req: Request) {
     vendedor: vend, hoy, semana: { desde: lunes, hasta: domingo },
     ruta: ruta ? { zonas: ruta.zonas, observaciones: ruta.observaciones } : null,
     rutaAnterior: rutaAnt ? { zonas: rutaAnt.zonas } : null,
-    clientes, sinContacto, acciones, gestionesSemana: gestionesSemana ?? 0,
+    clientes, sinContacto, atrasados, enfriando, acciones, gestionesSemana: gestionesSemana ?? 0,
   });
 }

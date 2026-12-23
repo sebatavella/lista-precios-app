@@ -4,6 +4,7 @@ import Link from 'next/link';
 import FormGestion from '@/app/components/FormGestion';
 import ListaAcciones from '@/app/components/ListaAcciones';
 import { fechaCorta, sumarDias } from '@/lib/gestiones';
+import { BadgeCategoria, ChipsSalud } from '@/app/components/Salud';
 
 const ESTADOS: Record<string, [string, string]> = {
   visitado: ['Visitado', 'bg-green-100 text-green-800'],
@@ -37,13 +38,17 @@ export default function Agenda({ vendedorId, linkFicha }: { vendedorId?: string;
   const filaCliente = (c: any, tipoSugerido: string) => (
     <div key={c.id} className="py-2.5 flex items-center gap-2">
       <div className="flex-1 min-w-0">
-        <Link href={linkFicha(c.id)} className="font-medium text-sm text-brand hover:underline">{c.nombre}</Link>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <BadgeCategoria salud={c.salud} />
+          <Link href={linkFicha(c.id)} className="font-medium text-sm text-brand hover:underline">{c.nombre}</Link>
+          <ChipsSalud salud={c.salud} />
+        </div>
         <div className="text-xs text-slate-500">
           {c.localidad || '—'} · última gestión {c.ultima_gestion ? fechaCorta(c.ultima_gestion) : 'nunca'}
           {c.telefono ? <> · <a className="text-brand" href={`tel:${String(c.telefono).replace(/[^\d+]/g, '')}`}>{c.telefono}</a></> : ''}
         </div>
       </div>
-      <span className={`text-xs px-2 py-0.5 rounded shrink-0 ${ESTADOS[c.estado][1]}`}>{ESTADOS[c.estado][0]}</span>
+      {c.estado && <span className={`text-xs px-2 py-0.5 rounded shrink-0 ${ESTADOS[c.estado][1]}`}>{ESTADOS[c.estado][0]}</span>}
       <button className="text-xs px-2.5 py-1.5 rounded border shrink-0" onClick={() => setGestion({ id: c.id, nombre: c.nombre, tipo: tipoSugerido })}>Registrar</button>
     </div>
   );
@@ -80,6 +85,22 @@ export default function Agenda({ vendedorId, linkFicha }: { vendedorId?: string;
           <h2 className="font-semibold">Para contactar por teléfono o mail ({d.sinContacto.length})</h2>
           <p className="text-xs text-slate-500">Clientes de la ruta anterior ({d.rutaAnterior?.zonas.join(' + ')}) que no se visitaron ni se contactaron.</p>
           <div className="divide-y">{d.sinContacto.map((c: any) => filaCliente(c, 'llamada'))}</div>
+        </div>
+      )}
+
+      {d.atrasados?.length > 0 && (
+        <div className="card space-y-2">
+          <h2 className="font-semibold">Clientes A y B atrasados fuera de la ruta ({d.atrasados.length})</h2>
+          <p className="text-xs text-slate-500">Pasaron más días que su frecuencia de contacto (A cada 15 días, B cada 30). Un llamado, WhatsApp o mail con contacto efectivo los pone al día.</p>
+          <div className="divide-y">{d.atrasados.map((c: any) => filaCliente(c, 'llamada'))}</div>
+        </div>
+      )}
+
+      {d.enfriando?.length > 0 && (
+        <div className="card space-y-2">
+          <h2 className="font-semibold">Clientes que se están enfriando ({d.enfriando.length})</h2>
+          <p className="text-xs text-slate-500">Llevan más del doble de su ritmo habitual sin comprar, según Bejerman.</p>
+          <div className="divide-y">{d.enfriando.map((c: any) => filaCliente(c, 'llamada'))}</div>
         </div>
       )}
 

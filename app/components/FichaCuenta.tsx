@@ -6,6 +6,7 @@ import BejermanFicha from '@/app/components/BejermanFicha';
 import FormGestion from '@/app/components/FormGestion';
 import ListaAcciones from '@/app/components/ListaAcciones';
 import { TIPOS_ACCION, fechaCorta, nombreTipo } from '@/lib/gestiones';
+import { BadgeCategoria, ChipsSalud } from '@/app/components/Salud';
 
 export const CLAVE_CUENTA_CARRITO = 'carteraCuentaId';
 
@@ -54,7 +55,7 @@ export default function FichaCuenta({ cuentaId, volver }: { cuentaId: string; vo
       <div className="card space-y-3">
         <div className="flex flex-wrap justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold">{c.nombre}</h1>
+            <h1 className="text-xl font-semibold flex items-center gap-2"><BadgeCategoria salud={c.salud} />{c.nombre}</h1>
             {c.razon_social && c.razon_social !== c.nombre && <div className="text-sm text-slate-500">{c.razon_social}</div>}
             <div className="text-sm text-slate-600 mt-1">
               {[c.localidad, c.provincia].filter(Boolean).join(', ')}{c.zona ? ` · Zona ${c.zona}` : ''}
@@ -72,6 +73,12 @@ export default function FichaCuenta({ cuentaId, volver }: { cuentaId: string; vo
             <button className="btn-ghost border" onClick={cotizar}>Cotizar / pedido</button>
           </div>
         </div>
+        {c.salud && (
+          <div className="text-sm text-slate-600 flex flex-wrap items-center gap-2">
+            <span>Categoría {c.salud.categoria}{c.salud.manual ? ' (fijada a mano)' : ''} · contacto cada {c.salud.frecuencia} días · último contacto {c.salud.ultimo_contacto ? fechaCorta(c.salud.ultimo_contacto) : 'nunca'}</span>
+            <ChipsSalud salud={c.salud} />
+          </div>
+        )}
         {c.observaciones && <p className="text-sm text-slate-600 whitespace-pre-line">{c.observaciones}</p>}
       </div>
 

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { TIPOS_EVENTUAL } from '@/lib/tiposEventual';
 import BejermanFicha, { pesos } from '@/app/components/BejermanFicha';
+import { BadgeCategoria } from '@/app/components/Salud';
 
 type Vendedor = { id: string; nombre: string; activo: boolean };
 type Usuario = { id: string; email: string; nombre: string | null; rol: string; cuenta_id: string | null };
@@ -18,7 +19,7 @@ type Cuenta = {
 const VACIA = {
   id: '', nombre: '', razon_social: '', codigo_bejerman: '', codigo_prueba: '', cuit: '', direccion: '', localidad: '', provincia: '',
   zona: '', telefono: '', email: '', contacto: '', segmento: '', vendedor_id: '', tipo_eventual: '', descuento_pct: '' as any,
-  activo: true, observaciones: '',
+  activo: true, observaciones: '', categoria_manual: '',
 };
 
 const CAMPOS: Array<[keyof typeof VACIA, string]> = [
@@ -130,6 +131,7 @@ export default function CarteraManager({ vendedores, usuarios }: { vendedores: V
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs text-slate-500">
             <tr>
+              <th className="px-3 py-2">ABC</th>
               <th className="px-3 py-2">Cliente</th>
               <th className="px-3 py-2">Código</th>
               <th className="px-3 py-2">Localidad · Zona</th>
@@ -144,6 +146,7 @@ export default function CarteraManager({ vendedores, usuarios }: { vendedores: V
             {filtradas.map(c => (
               <tr key={c.id} onClick={() => editar(c)}
                   className={`border-t cursor-pointer hover:bg-blue-50 ${c.activo ? '' : 'opacity-50'}`}>
+                <td className="px-3 py-2"><BadgeCategoria salud={(c as any).salud} /></td>
                 <td className="px-3 py-2">
                   <div className="font-medium">{c.nombre}</div>
                   {c.razon_social && c.razon_social !== c.nombre && <div className="text-xs text-slate-500">{c.razon_social}</div>}
@@ -208,6 +211,15 @@ export default function CarteraManager({ vendedores, usuarios }: { vendedores: V
               </div>
             </div>
 
+            <div>
+              <label className="text-xs text-slate-500">Categoría</label>
+              <select className="input" value={form.categoria_manual} onChange={e => setForm({ ...form, categoria_manual: e.target.value })}>
+                <option value="">Automática por lo facturado{(cuentaForm as any)?.salud ? ` (hoy ${(cuentaForm as any).salud.categoria_auto})` : ''}</option>
+                <option value="A">A: contacto cada 15 días</option>
+                <option value="B">B: contacto cada 30 días</option>
+                <option value="C">C: contacto cada 60 días</option>
+              </select>
+            </div>
             <div>
               <label className="text-xs text-slate-500">Observaciones</label>
               <textarea className="input" rows={3} value={form.observaciones}

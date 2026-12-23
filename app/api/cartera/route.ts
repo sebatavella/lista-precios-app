@@ -3,6 +3,7 @@ import { getActor, esStaff } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { vendedoresDeCartera } from '@/lib/cartera';
 import { TIPOS_EVENTUAL } from '@/lib/tiposEventual';
+import { saludCartera } from '@/lib/salud';
 
 // Cartera de clientes (fichas). GET: las que el usuario puede ver (staff: todas; vendedor de Hydrom:
 // las suyas, o todas si ve todos los clientes). POST: alta o edición, solo admin y supervisor.
@@ -50,6 +51,7 @@ export async function GET() {
     const { data: ug } = await admin.from('cuentas_ultima_gestion').select('cuenta_id, ultima_gestion, ultima_visita').in('cuenta_id', ids);
     for (const u of (ug ?? []) as any[]) ultimas[u.cuenta_id] = { ultima_gestion: u.ultima_gestion, ultima_visita: u.ultima_visita };
   }
+  const salud = await saludCartera();
   const { data: sync } = await admin.from('bej_sync').select('generado').eq('id', 1).maybeSingle();
 
   const cuentas = (data ?? []).map((c: any) => ({
@@ -60,6 +62,7 @@ export async function GET() {
     bejerman: bej[c.id] ?? null,
     ultima_gestion: ultimas[c.id]?.ultima_gestion ?? null,
     ultima_visita: ultimas[c.id]?.ultima_visita ?? null,
+    salud: salud.get(c.id) ?? null,
   }));
   return NextResponse.json({ cuentas, bejermanActualizado: sync?.generado ?? null });
 }
@@ -101,6 +104,7 @@ export async function POST(req: Request) {
     fila.tipo_eventual = tipo.id;
     fila.descuento_pct = pct;
   }
+  fila.categoria_manual = ['A', 'B', 'C'].includes(body.categoria_manual) ? body.categoria_manual : null;
   fila.activo = body.activo !== false;
   fila.updated_at = new Date().toISOString();
 
