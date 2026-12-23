@@ -16,6 +16,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
   const [esVendedor, setEsVendedor] = useState(false);
   const [adminEmpresa, setAdminEmpresa] = useState(false);
   const [esBackoffice, setEsBackoffice] = useState(false);
+  const [esVendedorHydrom, setEsVendedorHydrom] = useState(false);
   const [colorMarca, setColorMarca] = useState<string | null>(null);
 
   useEffect(() => {
@@ -31,6 +32,7 @@ export default function DistribuidorLayout({ children }: { children: React.React
         fetch('/api/mi-perfil-cliente').then(r => r.ok ? r.json() : null).then(d => {
           if (d?.adminEmpresa) setAdminEmpresa(true);
           if (d?.esBackoffice) setEsBackoffice(true);
+          if (d?.esVendedorHydrom) setEsVendedorHydrom(true);
           if (d?.logoUrl) setLogoDistribuidor(d.logoUrl);
           if (d?.colorPrimario) setColorMarca(d.colorPrimario);
           setLoading(false);
@@ -68,6 +70,8 @@ export default function DistribuidorLayout({ children }: { children: React.React
           <nav className={`${menuAbierto ? 'flex' : 'hidden'} lg:flex flex-col lg:flex-row items-start lg:items-center lg:flex-wrap lg:justify-end gap-3 lg:gap-x-4 lg:gap-y-1 text-sm w-full lg:w-auto lg:flex-1 pb-3 lg:pb-0`}
             onClick={() => setMenuAbierto(false)}>
             <Link href="/cliente/home" className="hover:text-brand">Inicio</Link>
+            {esVendedorHydrom && <Link href="/distribuidor/semana" className="hover:text-brand font-medium">Mi semana</Link>}
+            {esVendedorHydrom && <Link href="/distribuidor/cartera" className="hover:text-brand">Mi cartera</Link>}
             <Link href="/distribuidor" className="hover:text-brand">Mis Clientes</Link>
             {(!esVendedor || adminEmpresa) && <Link href="/distribuidor/equipo" className="hover:text-brand">Mi Equipo</Link>}
             <Link href="/distribuidor/cotizaciones" className="hover:text-brand">Cotizaciones</Link>

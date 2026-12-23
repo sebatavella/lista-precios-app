@@ -45,6 +45,11 @@ export async function GET() {
       if (b.ultima_fc && (!t.ultima_fc || b.ultima_fc > t.ultima_fc)) t.ultima_fc = b.ultima_fc;
     }
   }
+  const ultimas: Record<string, { ultima_gestion: string | null; ultima_visita: string | null }> = {};
+  if (ids.length > 0) {
+    const { data: ug } = await admin.from('cuentas_ultima_gestion').select('cuenta_id, ultima_gestion, ultima_visita').in('cuenta_id', ids);
+    for (const u of (ug ?? []) as any[]) ultimas[u.cuenta_id] = { ultima_gestion: u.ultima_gestion, ultima_visita: u.ultima_visita };
+  }
   const { data: sync } = await admin.from('bej_sync').select('generado').eq('id', 1).maybeSingle();
 
   const cuentas = (data ?? []).map((c: any) => ({
@@ -53,6 +58,8 @@ export async function GET() {
     vendedores: undefined,
     usuarios: usuarios[c.id] ?? [],
     bejerman: bej[c.id] ?? null,
+    ultima_gestion: ultimas[c.id]?.ultima_gestion ?? null,
+    ultima_visita: ultimas[c.id]?.ultima_visita ?? null,
   }));
   return NextResponse.json({ cuentas, bejermanActualizado: sync?.generado ?? null });
 }

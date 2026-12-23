@@ -20,6 +20,8 @@ const links: [string, string][] = [
   ['Reglas', '/admin/reglas'],
   ['Clientes', '/admin/clientes'],
   ['Cartera', '/admin/cartera'],
+  ['Rutas', '/admin/rutas'],
+  ['Seguimiento', '/admin/seguimiento'],
   ['Vendedores', '/admin/vendedores'],
   ['Pedidos', '/admin/pedidos'],
   ['Cotizaciones', '/admin/cotizaciones'],

@@ -57,6 +57,7 @@ export default function CarritoPage() {
   const [cuentas, setCuentas] = useState<any[]>([]);
   const [cuentaId, setCuentaId] = useState('');
   const [buscaCuenta, setBuscaCuenta] = useState('');
+  const [cuentaPreelegida, setCuentaPreelegida] = useState<string | null>(null);
   const [eventual, setEventual] = useState({ nombre: '', contacto: '', descuento_pct: 0, tipo: 'final' });
   const [perfil, setPerfil] = useState<any>(null);
   // Vendedores de Hydrom: pueden cargar el pedido a nombre de un cliente o de un eventual (va al backoffice)
@@ -88,7 +89,14 @@ export default function CarritoPage() {
             setPuedeCargar(j.puedeCargarPedidos === true);
             if (j.puedeCargarPedidos === true) {
               const rc = await fetch('/api/cartera');
-              if (rc.ok) setCuentas((await rc.json()).cuentas ?? []);
+              if (rc.ok) {
+                const lista = ((await rc.json()).cuentas ?? []).filter((c: any) => c.activo);
+                setCuentas(lista);
+                // Viene de "Cotizar / pedido" en la ficha de un cliente: queda elegido en la opción Cartera
+                let pre: string | null = null;
+                try { pre = localStorage.getItem('carteraCuentaId'); } catch {}
+                if (pre && lista.some((c: any) => c.id === pre)) setCuentaPreelegida(pre);
+              }
             }
           }
         }
@@ -165,6 +173,8 @@ export default function CarritoPage() {
     setEventual(e => ({ ...e, tipo: tipo.id, descuento_pct: pct, contacto: '' }));
   }
 
+  useEffect(() => { if (cuentaPreelegida && cuentas.length) elegirCuenta(cuentaPreelegida); }, [cuentaPreelegida, cuentas]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function abrirModalCotizar() {
     if (perfil?.rol === 'vendedor' || perfil?.rol === 'distribuidor' || perfil?.rol === 'admin' || perfil?.rol === 'supervisor') {
       setModo(modoInicial());
@@ -222,6 +232,7 @@ export default function CarritoPage() {
       
       limpiar();
       setModalCotizar(false);
+      if (modo === 'cartera') { try { localStorage.removeItem('carteraCuentaId'); } catch {} }
 
       if (esPedido) {
         const numeros = (json.pedidos ?? []).map((p: any) => '#' + p.numero).join(', ');

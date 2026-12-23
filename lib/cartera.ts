@@ -45,3 +45,29 @@ export async function cuentaParaActor(actor: Actor, cuentaId: string): Promise<{
   if (alcance !== null && !(cuenta.vendedor_id && alcance.includes(cuenta.vendedor_id))) return null;
   return { cuenta: cuenta as Cuenta, clienteId: await usuarioDeCuenta(cuenta.id) };
 }
+
+// Ficha que el actor puede ver (staff: cualquiera, también inactivas; vendedor de Hydrom: las de su cartera activas).
+export async function cuentaVisible(actor: Actor, cuentaId: string): Promise<Cuenta | null> {
+  if (!cuentaId || typeof cuentaId !== 'string') return null;
+  const alcance = await vendedoresDeCartera(actor);
+  if (alcance !== null && alcance.length === 0) return null;
+  const admin = createAdminClient();
+  const { data } = await admin.from('cuentas').select('*').eq('id', cuentaId).maybeSingle();
+  if (!data) return null;
+  if (alcance !== null && !(data.vendedor_id && alcance.includes(data.vendedor_id))) return null;
+  if (!esStaff(actor) && !data.activo) return null;
+  return data as Cuenta;
+}
+
+// Ficha de vendedor de Hydrom del actor (null si es staff o no es vendedor de Hydrom).
+export async function vendedorDelActor(actor: Actor): Promise<string | null> {
+  const alc = await alcanceVendedor(actor);
+  return alc && alc.distribuidorId === null ? alc.fichaId : null;
+}
+
+// ¿Puede el actor ver la agenda / rutas de este vendedor? Staff: de todos; vendedor: la suya (y las que cubre).
+export async function puedeVerVendedor(actor: Actor, vendedorId: string): Promise<boolean> {
+  if (esStaff(actor)) return true;
+  const alc = await alcanceVendedor(actor);
+  return !!alc && alc.distribuidorId === null && alc.fichasIds.includes(vendedorId);
+}
