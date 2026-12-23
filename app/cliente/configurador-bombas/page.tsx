@@ -35,10 +35,12 @@ export default function ConfiguradorBombasPage() {
   // G1A y G1B usan la tabla oficial de combinaciones de Ingeniería
   const esG1A = seleccion.serie === 'G1A' || seleccion.serie === 'G1B';
   const caudales = seleccion.serie === 'G1B' ? CAUDALES_G1B : CAUDALES_G1A;
-  const opcEje = esG1A ? unicos(COMBINACIONES_G1.map(c => c[1])) : ejes;
-  const opcToma = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje).map(c => c[2])) : tomas;
-  const opcCuerpo = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje && c[2] === seleccion.toma).map(c => c[3])) : cuerpos;
-  const tapasTabla = unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje && c[2] === seleccion.toma && c[3] === seleccion.cuerpo).map(c => c[4]));
+  // En G1B el engranaje "E" de la tabla es el E100.
+  const ejeSerie = (e: string) => (seleccion.serie === 'G1B' && e === 'E' ? 'E100' : e);
+  const opcEje = esG1A ? unicos(COMBINACIONES_G1.map(c => ejeSerie(c[1]))) : ejes;
+  const opcToma = esG1A ? unicos(COMBINACIONES_G1.filter(c => ejeSerie(c[1]) === seleccion.eje).map(c => c[2])) : tomas;
+  const opcCuerpo = esG1A ? unicos(COMBINACIONES_G1.filter(c => ejeSerie(c[1]) === seleccion.eje && c[2] === seleccion.toma).map(c => c[3])) : cuerpos;
+  const tapasTabla = unicos(COMBINACIONES_G1.filter(c => ejeSerie(c[1]) === seleccion.eje && c[2] === seleccion.toma && c[3] === seleccion.cuerpo).map(c => c[4]));
   const opcTapa: any[] = esG1A
     ? tapasTabla.flatMap(t => [t, ...(TAPAS_VARIANTE[[seleccion.eje, seleccion.toma, seleccion.cuerpo, t].join('|')] ?? [])])
     : tapas;
