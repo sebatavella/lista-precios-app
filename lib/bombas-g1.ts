@@ -207,7 +207,7 @@ export const COMBINACIONES_G1: CombinacionG1[] = [
   ['202', 'F1', 'F10', 'D2', 'L1'],
   ['203', 'F1', 'F10', 'F1', 'W13'],
   ['204', 'F18', 'F4', 'J', 'L'],
-  ['206', 'D', 'F', 'F', 'VP 120'],
+  ['206', 'D', 'F', 'F', 'V'],
   ['207', 'E', 'J3', 'H', 'H5'],
   ['209', 'F18', 'F4', 'D', 'L'],
   ['210', 'E14', 'J', 'D', 'L'],
@@ -542,7 +542,7 @@ export const COMBINACIONES_G1: CombinacionG1[] = [
 ];
 
 export const ULTIMA_COMBINACION_G1 = 557;
-export const CAUDALES_G1A = ['3', '4', '8', '11', '16', '22', '32', '38', '45'];
+export const CAUDALES_G1A = ['3', '8', '11', '16', '22', '32', '38', '45'];
 // Serie G1B (BG1B): mismas combinaciones oficiales, caudales de 40 a 70 L/min
 // Tapas que tienen una versión especial (se ofrece como opción extra al elegir esa tapa).
 // Clave: eje|toma|cuerpo|tapa. El id se suma al código del configurador en lugar de la tapa.
