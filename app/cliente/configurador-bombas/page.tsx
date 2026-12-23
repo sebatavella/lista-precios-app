@@ -6,7 +6,7 @@ import { useCarrito } from '@/lib/carrito';
 import { formatMoney } from '@/lib/utils';
 import BotonVolver from '../components/BotonVolver';
 import SolicitarCodigo from '../components/SolicitarCodigo';
-import { COMBINACIONES_G1, CAUDALES_G1A, CAUDALES_G1B } from '@/lib/bombas-g1';
+import { COMBINACIONES_G1, CAUDALES_G1A, CAUDALES_G1B, TAPAS_VARIANTE } from '@/lib/bombas-g1';
 
 // Definimos las opciones basadas en el PDF
 const series = ['G1A', 'G1B', 'G1AE', 'BG1G1', 'BG2G1'];
@@ -38,7 +38,10 @@ export default function ConfiguradorBombasPage() {
   const opcEje = esG1A ? unicos(COMBINACIONES_G1.map(c => c[1])) : ejes;
   const opcToma = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje).map(c => c[2])) : tomas;
   const opcCuerpo = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje && c[2] === seleccion.toma).map(c => c[3])) : cuerpos;
-  const opcTapa = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje && c[2] === seleccion.toma && c[3] === seleccion.cuerpo).map(c => c[4])) : tapas;
+  const tapasTabla = unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje && c[2] === seleccion.toma && c[3] === seleccion.cuerpo).map(c => c[4]));
+  const opcTapa: any[] = esG1A
+    ? tapasTabla.flatMap(t => [t, ...(TAPAS_VARIANTE[[seleccion.eje, seleccion.toma, seleccion.cuerpo, t].join('|')] ?? [])])
+    : tapas;
 
   const armarCodigo = () => {
     return `${seleccion.serie}-${seleccion.giro}-${seleccion.caudal}-${seleccion.eje}-${seleccion.toma}-${seleccion.cuerpo}-${seleccion.tapa}`.toUpperCase();

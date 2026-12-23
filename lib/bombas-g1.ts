@@ -544,6 +544,12 @@ export const COMBINACIONES_G1: CombinacionG1[] = [
 export const ULTIMA_COMBINACION_G1 = 557;
 export const CAUDALES_G1A = ['3', '4', '8', '11', '16', '22', '32', '38', '45'];
 // Serie G1B (BG1B): mismas combinaciones oficiales, caudales de 40 a 70 L/min
+// Tapas que tienen una versión especial (se ofrece como opción extra al elegir esa tapa).
+// Clave: eje|toma|cuerpo|tapa. El id se suma al código del configurador en lugar de la tapa.
+export const TAPAS_VARIANTE: Record<string, { id: string; label: string }[]> = {
+  'J3|J20|H|V3': [{ id: 'V3DEP', label: 'V3 con depósito' }],
+};
+
 export const CAUDALES_G1B = ['40', '50', '60', '70'];
 
 const porCodigo = new Map(COMBINACIONES_G1.map(c => [c[0], c] as const));
