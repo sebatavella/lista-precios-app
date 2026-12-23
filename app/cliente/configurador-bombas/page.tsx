@@ -6,12 +6,11 @@ import { useCarrito } from '@/lib/carrito';
 import { formatMoney } from '@/lib/utils';
 import BotonVolver from '../components/BotonVolver';
 import SolicitarCodigo from '../components/SolicitarCodigo';
-import { COMBINACIONES_G1 } from '@/lib/bombas-g1';
+import { COMBINACIONES_G1, CAUDALES_G1A, CAUDALES_G1B } from '@/lib/bombas-g1';
 
 // Definimos las opciones basadas en el PDF
-const series = ['G1A', 'G1AE', 'BG1G1', 'BG2G1'];
+const series = ['G1A', 'G1B', 'G1AE', 'BG1G1', 'BG2G1'];
 const giros = [{ id: 'D', label: 'Derecha' }, { id: 'I', label: 'Izquierda' }];
-const caudales = ['4', '8', '11', '16', '22', '32', '38', '45'];
 const ejes = ['D', 'D1', 'E', 'E3', 'E10', 'E11', 'E14', 'F', 'F1', 'F3', 'F5', 'F7', 'F8', 'F18', 'J', 'J3'];
 const tomas = ['D1', 'F', 'F1', 'F4', 'F8', 'F10', 'F12', 'F19'];
 const cuerpos = ['F', 'J', 'L'];
@@ -33,7 +32,9 @@ export default function ConfiguradorBombasPage() {
   const [error, setError] = useState<string | null>(null);
   const [buscando, setBuscando] = useState(false);
 
-  const esG1A = seleccion.serie === 'G1A';
+  // G1A y G1B usan la tabla oficial de combinaciones de Ingeniería
+  const esG1A = seleccion.serie === 'G1A' || seleccion.serie === 'G1B';
+  const caudales = seleccion.serie === 'G1B' ? CAUDALES_G1B : CAUDALES_G1A;
   const opcEje = esG1A ? unicos(COMBINACIONES_G1.map(c => c[1])) : ejes;
   const opcToma = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje).map(c => c[2])) : tomas;
   const opcCuerpo = esG1A ? unicos(COMBINACIONES_G1.filter(c => c[1] === seleccion.eje && c[2] === seleccion.toma).map(c => c[3])) : cuerpos;

@@ -542,7 +542,9 @@ export const COMBINACIONES_G1: CombinacionG1[] = [
 ];
 
 export const ULTIMA_COMBINACION_G1 = 557;
-export const CAUDALES_G1A = ['4', '8', '11', '16', '22', '32', '38', '45'];
+export const CAUDALES_G1A = ['3', '4', '8', '11', '16', '22', '32', '38', '45'];
+// Serie G1B (BG1B): mismas combinaciones oficiales, caudales de 40 a 70 L/min
+export const CAUDALES_G1B = ['40', '50', '60', '70'];
 
 const porCodigo = new Map(COMBINACIONES_G1.map(c => [c[0], c] as const));
 const porComponentes = new Map(COMBINACIONES_G1.map(c => [c.slice(1).join('|'), c[0]] as const));
