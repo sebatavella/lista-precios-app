@@ -91,9 +91,26 @@ export default function ConfiguradorBombasPage() {
     setError(null);
   };
 
-  const Selector = ({ opciones, campo, titulo }: { opciones: any[], campo: keyof typeof seleccion, titulo: string }) => (
+  // Imagen de cada opción: /configurador/<carpeta>/<valor>.png (si no existe, se muestra solo el texto)
+  const Imagen = ({ src }: { src: string }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" className="mx-auto mb-2 h-20 w-full object-contain"
+      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+  );
+
+  const GiroEsquema = ({ horario }: { horario: boolean }) => (
+    <svg viewBox="0 0 80 80" className="mx-auto mb-2 h-20 w-20" aria-hidden="true">
+      <circle cx="40" cy="40" r="6" fill="#334155" />
+      <path d={horario ? 'M40 12 A28 28 0 1 1 12 40' : 'M40 12 A28 28 0 1 0 68 40'}
+        fill="none" stroke="#1d4ed8" strokeWidth="4" strokeLinecap="round" />
+      <path d={horario ? 'M4 44 L20 44 L12 30 Z' : 'M60 44 L76 44 L68 30 Z'} fill="#1d4ed8" />
+    </svg>
+  );
+
+  const Selector = ({ opciones, campo, titulo, carpeta, nota }: { opciones: any[], campo: keyof typeof seleccion, titulo: string, carpeta?: string, nota?: string }) => (
     <div className="space-y-4">
       <h2 className="text-xl font-semibold text-brand">{titulo}</h2>
+      {nota && <p className="text-sm text-slate-500">{nota}</p>}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {opciones.map((op) => {
           const valor = typeof op === 'string' ? op : op.id;
@@ -109,8 +126,12 @@ export default function ConfiguradorBombasPage() {
                 seleccion[campo] === valor ? 'border-brand bg-blue-50' : 'border-slate-200 hover:border-blue-300'
               }`}
             >
+              {campo === 'giro' && <GiroEsquema horario={valor === 'D'} />}
+              {campo === 'serie' && (valor === 'G1A' || valor === 'G1B') && <Imagen src={`/configurador/${valor.toLowerCase()}.jpg`} />}
+              {carpeta && <Imagen src={`/configurador/${carpeta}/${valor}.png`} />}
               <div className="font-semibold text-lg">{valor}</div>
               {typeof op !== 'string' && <div className="text-xs text-slate-500">{label}</div>}
+              {campo === 'caudal' && <div className="text-xs text-slate-500">L/min @ 2000 rpm</div>}
             </button>
           );
         })}
@@ -139,12 +160,12 @@ export default function ConfiguradorBombasPage() {
 
       <div className="card min-h-[300px] flex flex-col justify-center">
         {paso === 1 && <Selector opciones={series} campo="serie" titulo="1. Elegí la Serie" />}
-        {paso === 2 && <Selector opciones={giros} campo="giro" titulo="2. Elegí el Giro" />}
-        {paso === 3 && <Selector opciones={caudales} campo="caudal" titulo="3. Elegí el Caudal (L/min)" />}
-        {paso === 4 && <Selector opciones={opcEje} campo="eje" titulo="4. Elegí el Tipo de Eje" />}
-        {paso === 5 && <Selector opciones={opcToma} campo="toma" titulo="5. Elegí la Toma" />}
-        {paso === 6 && <Selector opciones={opcCuerpo} campo="cuerpo" titulo="6. Elegí el Tipo de Cuerpo" />}
-        {paso === 7 && <Selector opciones={opcTapa} campo="tapa" titulo="7. Elegí la Tapa Trasera" />}
+        {paso === 2 && <Selector opciones={giros} campo="giro" titulo="2. Elegí el Giro" nota="Visto desde el extremo del eje: derecha = sentido horario, izquierda = antihorario." />}
+        {paso === 3 && <Selector opciones={caudales} campo="caudal" titulo="3. Elegí el Caudal (L/min @ 2000 rpm)" />}
+        {paso === 4 && <Selector opciones={opcEje} campo="eje" titulo="4. Elegí el Tipo de Eje" carpeta="eje" />}
+        {paso === 5 && <Selector opciones={opcToma} campo="toma" titulo="5. Elegí la Toma" carpeta="toma" />}
+        {paso === 6 && <Selector opciones={opcCuerpo} campo="cuerpo" titulo="6. Elegí el Tipo de Cuerpo" carpeta="cuerpo" />}
+        {paso === 7 && <Selector opciones={opcTapa} campo="tapa" titulo="7. Elegí la Tapa Trasera" carpeta="tapa" />}
 
         {paso > 1 && !producto && (
           <div className="mt-6 flex justify-start">
