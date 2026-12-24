@@ -13,5 +13,6 @@
 - Pendiente: VCE 9.134.050.008 (precio), 9.134.010.001 (nombre dice VCD).
 
 ## Otros
+- Cartera y CRM de vendedores: ver `docs/CRM.md`.
 - Beta del primer distribuidor: revisión previa, guion de demo, guía rápida.
 - Bejerman: alta de artículos faltantes (135 pesos / 36 dólares) y otras listas (013, 014…) para Fábricas/OEM.
