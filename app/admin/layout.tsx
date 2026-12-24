@@ -7,34 +7,47 @@ import Link from 'next/link';
 import Image from 'next/image';
 import BotonComentarios from '@/app/components/BotonComentarios';
 
-const links: [string, string][] = [
-  ['Inicio', '/admin'],
-  ['Productos', '/admin/productos'],
-  ['Importar', '/admin/productos/importar'],
-  ['Precios', '/admin/precios'],
-  ['Subir Fotos', '/admin/productos/fotos'],
-  ['Categorías', '/admin/categorias'],
-  ['Fotos de categorías', '/admin/categorias/fotos'],
-  ['Logos de marcas', '/admin/aplicaciones/logos'],
-  ['Tomas de fuerza', '/admin/tomas-de-fuerza'],
-  ['Reglas', '/admin/reglas'],
-  ['Clientes', '/admin/clientes'],
-  ['Cartera', '/admin/cartera'],
-  ['Rutas', '/admin/rutas'],
-  ['Seguimiento', '/admin/seguimiento'],
-  ['Indicadores', '/admin/indicadores'],
-  ['Vendedores', '/admin/vendedores'],
-  ['Pedidos', '/admin/pedidos'],
-  ['Cotizaciones', '/admin/cotizaciones'],
-  ['Solicitudes', '/admin/solicitudes'],
-  ['Comentarios', '/admin/comentarios'],
-  ['Uso', '/admin/uso'],
-  ['Codificador', '/admin/codificador'],
-  ['Versiones', '/admin/versiones'],
-  ['Novedades', '/admin/novedades'],
-  ['Catálogos PDF', '/admin/catalogos-tecnicos'],
-  ['Datos de Herramientas', '/admin/catalogos']
+// Menú del panel agrupado en secciones desplegables. Inicio va suelto, arriba.
+const GRUPOS: { titulo: string; links: [string, string][] }[] = [
+  { titulo: 'Ventas', links: [
+    ['Pedidos', '/admin/pedidos'],
+    ['Cotizaciones', '/admin/cotizaciones'],
+    ['Clientes', '/admin/clientes'],
+    ['Vendedores', '/admin/vendedores'],
+    ['Reglas de descuento', '/admin/reglas'],
+  ] },
+  { titulo: 'Gestión comercial', links: [
+    ['Cartera', '/admin/cartera'],
+    ['Rutas', '/admin/rutas'],
+    ['Seguimiento', '/admin/seguimiento'],
+    ['Indicadores', '/admin/indicadores'],
+  ] },
+  { titulo: 'Lista de precios', links: [
+    ['Productos', '/admin/productos'],
+    ['Importar', '/admin/productos/importar'],
+    ['Precios', '/admin/precios'],
+    ['Versiones', '/admin/versiones'],
+    ['Categorías', '/admin/categorias'],
+    ['Novedades', '/admin/novedades'],
+  ] },
+  { titulo: 'Fotos y catálogos', links: [
+    ['Subir fotos', '/admin/productos/fotos'],
+    ['Fotos de categorías', '/admin/categorias/fotos'],
+    ['Logos de marcas', '/admin/aplicaciones/logos'],
+    ['Catálogos PDF', '/admin/catalogos-tecnicos'],
+    ['Datos de herramientas', '/admin/catalogos'],
+  ] },
+  { titulo: 'Ingeniería', links: [
+    ['Codificador', '/admin/codificador'],
+    ['Tomas de fuerza', '/admin/tomas-de-fuerza'],
+  ] },
+  { titulo: 'Soporte', links: [
+    ['Solicitudes', '/admin/solicitudes'],
+    ['Comentarios', '/admin/comentarios'],
+    ['Uso', '/admin/uso'],
+  ] },
 ];
+const CLAVE_MENU = 'adminMenuAbierto';
 
 // Secciones de Ingeniería de producto
 const INGENIERIA = ['/admin/codificador', '/admin/productos/fotos', '/admin/catalogos-tecnicos', '/admin/catalogos'];
@@ -54,6 +67,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [solicPend, setSolicPend] = useState(0);
   const [comentNuevos, setComentNuevos] = useState(0);
   const [userName, setUserName] = useState('');
+  // Secciones desplegadas: se recuerdan en el navegador; la de la página actual siempre se abre
+  const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
+  useEffect(() => { try { setAbiertos(JSON.parse(localStorage.getItem(CLAVE_MENU) || '{}')); } catch {} }, []);
+  function alternar(titulo: string, abierto: boolean) {
+    setAbiertos(a => { const n = { ...a, [titulo]: !abierto }; try { localStorage.setItem(CLAVE_MENU, JSON.stringify(n)); } catch {} return n; });
+  }
 
   useEffect(() => {
     const checkUser = async () => {
@@ -92,9 +111,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (!loading && esSupervisor && esSoloAdmin(pathname)) router.replace('/admin');
   }, [loading, esSupervisor, pathname]);
   const esIngenieria = rol === 'ingenieria';
-  const linksVisibles = esIngenieria
-    ? links.filter(([, href]) => INGENIERIA.includes(href))
-    : esSupervisor ? links.filter(([, href]) => !esSoloAdmin(href)) : links;
+  const visible = (href: string) => esIngenieria ? INGENIERIA.includes(href) : esSupervisor ? !esSoloAdmin(href) : true;
+  const gruposVisibles = GRUPOS.map(g => ({ ...g, links: g.links.filter(([, href]) => visible(href)) })).filter(g => g.links.length > 0);
+  // El link activo es el más específico que coincide con la ruta (Productos vs. Productos > Importar)
+  const todos = gruposVisibles.flatMap(g => g.links.map(([, h]) => h));
+  const activo = todos.filter(h => pathname === h || pathname.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0] ?? (pathname === '/admin' ? '/admin' : '');
+  const badge = (label: string) => label === 'Solicitudes' ? solicPend : label === 'Comentarios' ? comentNuevos : label === 'Pedidos' ? pendientes : 0;
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><p className="text-slate-500 animate-pulse">Verificando acceso...</p></div>;
 
@@ -106,22 +128,35 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <p className="text-[10px] text-slate-400 uppercase tracking-wider mt-1">{esIngenieria ? 'Ingeniería de producto' : esSupervisor ? 'Panel de Supervisión' : 'Panel de Administración'}</p>
         </div>
 
-        <div className="space-y-1 flex-1">
-          {linksVisibles.map(([label, href]) => (
-            <Link key={href} href={href}
-                  className="block rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-brand transition-colors flex justify-between items-center">
-              <span>{label}</span>
-              {label === 'Solicitudes' && solicPend > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{solicPend}</span>
-              )}
-              {label === 'Comentarios' && comentNuevos > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{comentNuevos}</span>
-              )}
-              {label === 'Pedidos' && pendientes > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{pendientes}</span>
-              )}
-            </Link>
-          ))}
+        <div className="space-y-0.5 flex-1 overflow-y-auto">
+          {!esIngenieria && (
+            <Link href="/admin" className={`block rounded px-3 py-2 text-sm transition-colors ${activo === '/admin' ? 'bg-blue-50 text-brand font-medium' : 'text-slate-600 hover:bg-slate-100 hover:text-brand'}`}>Inicio</Link>
+          )}
+          {gruposVisibles.map(g => {
+            const tieneActivo = g.links.some(([, h]) => h === activo);
+            const abierto = tieneActivo || !!abiertos[g.titulo] || gruposVisibles.length === 1;
+            const totalBadges = g.links.reduce((a, [l]) => a + badge(l), 0);
+            return (
+              <div key={g.titulo}>
+                <button type="button" onClick={() => !tieneActivo && alternar(g.titulo, abierto)}
+                  className="w-full flex items-center justify-between rounded px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 hover:bg-slate-50">
+                  <span className="flex items-center gap-1.5"><span className={`inline-block transition-transform ${abierto ? 'rotate-90' : ''}`}>›</span>{g.titulo}</span>
+                  {!abierto && totalBadges > 0 && <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{totalBadges}</span>}
+                </button>
+                {abierto && (
+                  <div className="ml-2 border-l border-slate-100 pl-1 space-y-0.5 mb-1">
+                    {g.links.map(([label, href]) => (
+                      <Link key={href} href={href}
+                        className={`rounded px-3 py-1.5 text-sm transition-colors flex justify-between items-center ${href === activo ? 'bg-blue-50 text-brand font-medium' : 'text-slate-600 hover:bg-slate-100 hover:text-brand'}`}>
+                        <span>{label}</span>
+                        {badge(label) > 0 && <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{badge(label)}</span>}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div className="mt-auto pt-4 border-t border-slate-200 space-y-2">
