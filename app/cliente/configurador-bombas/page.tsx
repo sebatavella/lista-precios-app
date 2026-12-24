@@ -161,7 +161,7 @@ export default function ConfiguradorBombasPage() {
       <div className="card min-h-[300px] flex flex-col justify-center">
         {paso === 1 && <Selector opciones={series} campo="serie" titulo="1. Elegí la Serie" />}
         {paso === 2 && <Selector opciones={giros} campo="giro" titulo="2. Elegí el Giro" nota="Visto desde el extremo del eje: derecha = sentido horario, izquierda = antihorario." />}
-        {paso === 3 && <Selector opciones={caudales} campo="caudal" titulo="3. Elegí el Caudal (L/min @ 2000 rpm)" />}
+        {paso === 3 && <Selector opciones={caudales.map(c => (c === '3' && seleccion.serie === 'G1A' ? { id: c, label: '(4 nominal)' } : c))} campo="caudal" titulo="3. Elegí el Caudal (L/min @ 2000 rpm)" />}
         {paso === 4 && <Selector opciones={opcEje} campo="eje" titulo="4. Elegí el Tipo de Eje" carpeta="eje" />}
         {paso === 5 && <Selector opciones={opcToma} campo="toma" titulo="5. Elegí la Toma" carpeta="toma" />}
         {paso === 6 && <Selector opciones={opcCuerpo} campo="cuerpo" titulo="6. Elegí el Tipo de Cuerpo" carpeta="cuerpo" />}
