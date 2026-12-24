@@ -8,6 +8,8 @@ import { TIPOS_EVENTUAL } from '@/lib/tiposEventual';
 import { linkWhatsApp } from '@/lib/whatsapp';
 import type { ResultadoCalculo } from '@/lib/types';
 import { cuentaParaActor } from '@/lib/cartera';
+import { DIAS_SEGUIMIENTO_COTIZACION, sumarDias } from '@/lib/gestiones';
+import { hoyArgentina } from '@/lib/suplencias';
 
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -245,6 +247,20 @@ export async function POST(req: Request) {
     
     const { error: errItems } = await admin.from('pedido_items').insert(itemsInsert);
     if (errItems) return NextResponse.json({ error: errItems.message }, { status: 500 });
+
+    // Cotización a un cliente de la cartera: seguimiento automático a los DIAS_SEGUIMIENTO_COTIZACION días.
+    // Se cierra solo cuando la cotización se confirma o se convierte en pedido (trigger cotizacion_ganada).
+    if (esCotizacion && cuentaSel) {
+      const { error: errAcc } = await admin.from('acciones').insert({
+        cuenta_id: cuentaSel.cuenta.id,
+        vendedor_id: cuentaSel.cuenta.vendedor_id ?? alcActor?.fichaId ?? null,
+        origen: 'cotizacion', origen_id: pedido.id, tipo: 'Seguimiento',
+        titulo: `Seguimiento de la cotización #${pedido.numero} (${m})`,
+        detalle: `Total ${c.total} ${m}. Preguntar si la recibió y si avanza; si no, registrar el motivo.`,
+        fecha_objetivo: sumarDias(hoyArgentina(), DIAS_SEGUIMIENTO_COTIZACION), prioridad: 'media', creado_por: user.id,
+      });
+      if (errAcc) console.error('Seguimiento automático de la cotización', pedido.id, errAcc.message);
+    }
 
     // Generar PDF
     // Se llama a la ruta del PDF reenviando la sesión del usuario (si no, la ruta lo rechaza)

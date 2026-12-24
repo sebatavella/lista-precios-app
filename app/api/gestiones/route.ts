@@ -38,8 +38,13 @@ export async function POST(req: Request) {
     observaciones: texto(b.observaciones, 4000),
     proxima_accion: proxima,
     creado_por: actor.user.id,
+    contacto_id: null as string | null,
   };
   const admin = createAdminClient();
+  if (b.contacto_id) {
+    const { data: ct } = await admin.from('cuenta_contactos').select('id').eq('id', b.contacto_id).eq('cuenta_id', cuenta.id).maybeSingle();
+    fila.contacto_id = ct?.id ?? null;
+  }
   const { data: v, error } = await admin.from('visitas').insert(fila).select('id').single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

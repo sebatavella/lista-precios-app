@@ -22,6 +22,7 @@ const links: [string, string][] = [
   ['Cartera', '/admin/cartera'],
   ['Rutas', '/admin/rutas'],
   ['Seguimiento', '/admin/seguimiento'],
+  ['Indicadores', '/admin/indicadores'],
   ['Vendedores', '/admin/vendedores'],
   ['Pedidos', '/admin/pedidos'],
   ['Cotizaciones', '/admin/cotizaciones'],

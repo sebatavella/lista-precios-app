@@ -5,13 +5,15 @@ import Link from 'next/link';
 import BejermanFicha from '@/app/components/BejermanFicha';
 import FormGestion from '@/app/components/FormGestion';
 import ListaAcciones from '@/app/components/ListaAcciones';
-import { TIPOS_ACCION, fechaCorta, nombreTipo } from '@/lib/gestiones';
+import { TIPOS_ACCION, CARGOS_CONTACTO, MOTIVOS_PERDIDA, fechaCorta, nombreTipo } from '@/lib/gestiones';
 import { BadgeCategoria, ChipsSalud } from '@/app/components/Salud';
 
 export const CLAVE_CUENTA_CARRITO = 'carteraCuentaId';
 
 // Ficha de un cliente de la cartera: datos, Bejerman, seguimientos e historial de gestiones.
-export default function FichaCuenta({ cuentaId, volver }: { cuentaId: string; volver: { href: string; texto: string } }) {
+export default function FichaCuenta({ cuentaId, volver, linkDoc }: {
+  cuentaId: string; volver: { href: string; texto: string }; linkDoc?: (doc: { id: string; tipo_documento: string }) => string | null;
+}) {
   const router = useRouter();
   const [d, setD] = useState<any>(null);
   const [error, setError] = useState('');
@@ -19,6 +21,23 @@ export default function FichaCuenta({ cuentaId, volver }: { cuentaId: string; vo
   const [nuevaAcc, setNuevaAcc] = useState(false);
   const [acc, setAcc] = useState({ titulo: '', fecha_objetivo: '', prioridad: 'media', tipo: 'Seguimiento', detalle: '' });
   const [verCerradas, setVerCerradas] = useState(false);
+  const [contacto, setContacto] = useState<any | null>(null);
+  const [perdida, setPerdida] = useState<{ id: string; numero: number } | null>(null);
+  const [motivo, setMotivo] = useState({ motivo: '', detalle: '' });
+
+  async function guardarContacto(datos: any) {
+    const r = await fetch(`/api/cartera/${cuentaId}/contactos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert('No se pudo guardar el contacto: ' + (j.error ?? r.status)); return; }
+    setContacto(null); cargar();
+  }
+
+  async function resultado(id: string, res: 'ganada' | 'perdida' | null, extra: any = {}) {
+    const r = await fetch('/api/cotizaciones/resultado', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, resultado: res, ...extra }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert('No se pudo guardar: ' + (j.error ?? r.status)); return; }
+    setPerdida(null); setMotivo({ motivo: '', detalle: '' }); cargar();
+  }
 
   const cargar = useCallback(async () => {
     const r = await fetch(`/api/cartera/${cuentaId}/gestiones`);
@@ -121,6 +140,92 @@ export default function FichaCuenta({ cuentaId, volver }: { cuentaId: string; vo
       </div>
 
       <div className="card space-y-2">
+        <div className="flex justify-between items-center">
+          <h2 className="font-semibold">Contactos ({d.contactos.length})</h2>
+          <button className="text-sm text-brand hover:underline" onClick={() => setContacto({ nombre: '', cargo: '', telefono: '', email: '', notas: '' })}>+ Agregar</button>
+        </div>
+        {d.contactos.length === 0 && !contacto && <p className="text-sm text-slate-500">Sin contactos cargados. Sumá al comprador, al de mantenimiento o ingeniería y al dueño.</p>}
+        <div className="divide-y">
+          {(d.contactos as any[]).map(ct => (
+            <div key={ct.id} className="py-2 text-sm flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <span className="font-medium">{ct.nombre}</span>
+              {ct.cargo && <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100">{ct.cargo}</span>}
+              {ct.telefono && <a className="text-brand" href={`tel:${String(ct.telefono).replace(/[^\d+]/g, '')}`}>{ct.telefono}</a>}
+              {ct.email && <a className="text-brand" href={`mailto:${ct.email}`}>{ct.email}</a>}
+              {ct.notas && <span className="text-xs text-slate-500">{ct.notas}</span>}
+              <span className="ml-auto flex gap-2 text-xs">
+                <button className="text-slate-500 hover:underline" onClick={() => setContacto(ct)}>Editar</button>
+                <button className="text-red-600 hover:underline" onClick={() => confirm(`¿Quitar a ${ct.nombre}?`) && guardarContacto({ id: ct.id, activo: false })}>Quitar</button>
+              </span>
+            </div>
+          ))}
+        </div>
+        {contacto && (
+          <div className="border rounded p-3 space-y-2 bg-slate-50">
+            <div className="grid grid-cols-2 gap-2">
+              <input className="input" placeholder="Nombre" value={contacto.nombre ?? ''} onChange={e => setContacto({ ...contacto, nombre: e.target.value })} />
+              <select className="input" value={contacto.cargo ?? ''} onChange={e => setContacto({ ...contacto, cargo: e.target.value })}>
+                <option value="">Cargo / área</option>
+                {CARGOS_CONTACTO.map(c => <option key={c}>{c}</option>)}
+              </select>
+              <input className="input" placeholder="Teléfono" value={contacto.telefono ?? ''} onChange={e => setContacto({ ...contacto, telefono: e.target.value })} />
+              <input className="input" placeholder="Email" value={contacto.email ?? ''} onChange={e => setContacto({ ...contacto, email: e.target.value })} />
+            </div>
+            <input className="input" placeholder="Notas (horarios, cómo prefiere que lo contacten…)" value={contacto.notas ?? ''} onChange={e => setContacto({ ...contacto, notas: e.target.value })} />
+            <div className="flex justify-end gap-2">
+              <button className="btn-ghost" onClick={() => setContacto(null)}>Cancelar</button>
+              <button className="btn-primary" disabled={!String(contacto.nombre ?? '').trim()} onClick={() => guardarContacto(contacto)}>Guardar</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="card space-y-2">
+        <h2 className="font-semibold">Cotizaciones y pedidos de la lista ({d.documentos.length})</h2>
+        {d.documentos.length === 0 && <p className="text-sm text-slate-500">Todavía no hay cotizaciones ni pedidos hechos desde la lista a este cliente.</p>}
+        <div className="divide-y">
+          {(d.documentos as any[]).map(doc => {
+            const href = linkDoc?.(doc) ?? null;
+            const esCot = doc.tipo_documento === 'cotizacion';
+            return (
+              <div key={doc.id} className="py-2 text-sm flex flex-wrap items-center gap-x-2 gap-y-1">
+                {href ? <a className="font-medium text-brand hover:underline" href={href}>{esCot ? 'Cotización' : 'Pedido'} #{doc.numero}</a>
+                      : <span className="font-medium">{esCot ? 'Cotización' : 'Pedido'} #{doc.numero}</span>}
+                <span className="text-slate-500">{fechaCorta(String(doc.created_at).slice(0, 10))} · {Number(doc.total).toLocaleString('es-AR', { maximumFractionDigits: 0 })} {doc.moneda} · {doc.estado}</span>
+                {doc.resultado === 'ganada' && <span className="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-800">Ganada</span>}
+                {doc.resultado === 'perdida' && <span className="text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-800" title={doc.motivo_resultado ?? ''}>Perdida · {doc.motivo_resultado}</span>}
+                {esCot && !doc.resultado && !['cumplido', 'confirmada'].includes(doc.estado) && (
+                  <span className="ml-auto flex gap-1.5">
+                    <button className="text-xs px-2 py-1 rounded border bg-green-50 text-green-800 border-green-200" onClick={() => resultado(doc.id, 'ganada')}>Ganada</button>
+                    <button className="text-xs px-2 py-1 rounded border bg-red-50 text-red-800 border-red-200" onClick={() => setPerdida({ id: doc.id, numero: doc.numero })}>Perdida</button>
+                  </span>
+                )}
+                {esCot && doc.resultado && !['cumplido', 'confirmada'].includes(doc.estado) && (
+                  <button className="ml-auto text-xs text-slate-500 hover:underline" onClick={() => resultado(doc.id, null)}>Deshacer</button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {perdida && (
+          <div className="border rounded p-3 space-y-2 bg-red-50/50">
+            <div className="text-sm font-medium">¿Por qué se perdió la cotización #{perdida.numero}?</div>
+            <div className="flex flex-wrap gap-1.5">
+              {MOTIVOS_PERDIDA.map(m => (
+                <button key={m} type="button" onClick={() => setMotivo({ ...motivo, motivo: m })}
+                  className={`px-2.5 py-1.5 rounded-full border text-xs ${motivo.motivo === m ? 'bg-brand text-white border-brand' : 'bg-white'}`}>{m}</button>
+              ))}
+            </div>
+            <input className="input" placeholder="Detalle (opcional): a quién le compró, a qué precio…" value={motivo.detalle} onChange={e => setMotivo({ ...motivo, detalle: e.target.value })} />
+            <div className="flex justify-end gap-2">
+              <button className="btn-ghost" onClick={() => setPerdida(null)}>Cancelar</button>
+              <button className="btn-primary" disabled={!motivo.motivo} onClick={() => resultado(perdida.id, 'perdida', motivo)}>Guardar</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="card space-y-2">
         <h2 className="font-semibold">Bejerman</h2>
         <BejermanFicha cuentaId={cuentaId} />
       </div>
@@ -138,6 +243,7 @@ export default function FichaCuenta({ cuentaId, volver }: { cuentaId: string; vo
                 {v.contacto_efectivo && <span className="text-xs text-green-700">contacto efectivo</span>}
                 {v.pidio_cotizacion && <span className="text-xs text-blue-700">pidió cotización</span>}
                 {v.pedido_directo && <span className="text-xs text-blue-700">pedido</span>}
+                {v.contacto && <span className="text-xs text-slate-600">con {v.contacto.nombre}{v.contacto.cargo ? ` (${v.contacto.cargo})` : ''}</span>}
                 <span className="text-xs text-slate-400">{v.vendedor_nombre ?? ''}{v.origen === 'sgc' ? ' · SGC 360' : ''}</span>
               </div>
               {v.observaciones && <div className="text-slate-600 whitespace-pre-line mt-0.5">{v.observaciones}</div>}

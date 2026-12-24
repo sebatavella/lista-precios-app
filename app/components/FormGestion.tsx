@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TIPOS_GESTION, RESULTADOS } from '@/lib/gestiones';
 
 const hoyLocal = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
@@ -12,8 +12,12 @@ export default function FormGestion({ cuentaId, cuentaNombre, tipoInicial = 'vis
   const [f, setF] = useState({
     tipo: tipoInicial, fecha: hoyLocal(), hora: horaLocal(), visito: true, contacto_efectivo: true,
     resultado: '', pidio_cotizacion: false, pedido_directo: false, observaciones: '',
-    proxima_accion: '', proxima_titulo: '',
+    proxima_accion: '', proxima_titulo: '', contacto_id: '',
   });
+  const [contactos, setContactos] = useState<any[]>([]);
+  useEffect(() => {
+    fetch(`/api/cartera/${cuentaId}/contactos`).then(r => r.ok ? r.json() : null).then(j => setContactos(j?.contactos ?? [])).catch(() => {});
+  }, [cuentaId]);
   const [guardando, setGuardando] = useState(false);
   const set = (k: string, v: any) => setF(x => ({ ...x, [k]: v }));
 
@@ -66,6 +70,16 @@ export default function FormGestion({ cuentaId, cuentaNombre, tipoInicial = 'vis
           <div><label className="text-xs text-slate-500">Fecha</label><input type="date" className="input" value={f.fecha} max={hoyLocal()} onChange={e => set('fecha', e.target.value)} /></div>
           <div><label className="text-xs text-slate-500">Hora</label><input type="time" className="input" value={f.hora} onChange={e => set('hora', e.target.value)} /></div>
         </div>
+
+        {contactos.length > 0 && (
+          <div>
+            <label className="text-xs text-slate-500">Con quién hablaste</label>
+            <select className="input" value={f.contacto_id} onChange={e => set('contacto_id', e.target.value)}>
+              <option value="">—</option>
+              {contactos.map(c => <option key={c.id} value={c.id}>{c.nombre}{c.cargo ? ` (${c.cargo})` : ''}</option>)}
+            </select>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-x-2">
           {f.tipo === 'visita' && si('visito', 'Lo visité')}
